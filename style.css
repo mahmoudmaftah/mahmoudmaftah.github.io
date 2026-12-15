@@ -51,7 +51,6 @@ a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 0
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 2px; }
 
-/* Header: portrait beside the name */
 .intro {
   display: grid;
   grid-template-columns: 11rem 1fr;
@@ -91,7 +90,6 @@ h1 {
   font-family: "Public Sans", system-ui, sans-serif; font-size: 0.875rem;
 }
 
-/* The one large element: the research question */
 .question {
   margin: 3.5rem 0 3rem;
   font-size: 1.85rem;
