@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>01 · The machine and the engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<!-- ================= title ================= -->
+<section class="slide" data-title="01 · The machine and the engine">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 01</b> · how a database engine works · weeks 1–3</div>
+  <h1>The machine and<br>the engine</h1>
+  <p class="lede">Every later atlas zooms into one box of this one. We start at <b>level 0</b>, the whole computer as boxes: CPU cores and caches, RAM with the DBMS process inside it, the SSD with its pages, and the network. Then we open the DBMS process itself: how it uses processes, threads and memory, the components every engine has, the path a query takes through them, the two kinds of workload it must serve, and the data models that came and went over sixty years.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · The machine</h3><p>Level 0: a query’s trip through the hardware; the latency ladder, with 1 ns stretched to 1 s.</p></div>
+    <div class="card"><h3>2 · The engine</h3><p>Processes, threads and memory; the architecture of a DBMS; a query’s life from text to rows.</p></div>
+    <div class="card"><h3>3 · What it is for</h3><p>OLTP and OLAP on the same table; data models from hierarchies to vectors, and why the relational model keeps winning.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--cpu)"></i>compute</span>
+    <span><i style="background:var(--mem)"></i>memory</span>
+    <span><i style="background:var(--disk)"></i>storage</span>
+    <span><i style="background:var(--net)"></i>network</span>
+    <span><i style="background:var(--data)"></i>rows / tuples</span>
+    <span><i style="background:var(--llm)"></i>language-model calls</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Hellerstein, Stonebraker and Hamilton, <i>Architecture of a Database System</i> (2007); Stonebraker and Pavlo, <i>What Goes Around Comes Around… And Around…</i> (2024); Stonebraker and Hellerstein, <i>What Goes Around Comes Around</i> (2005); CMU 15-445, lectures 1–2; Gray’s and Dean’s latency numbers.</p>
+</div>
+</section>
+
+<!-- ================= 1 machine ================= -->
+<section class="slide" data-title="1 · The machine, in boxes" data-demo="m">
+<div class="in">
+  <div class="eyebrow"><b>01 · 1 The machine</b> · level 0: the whole computer</div>
+  <h2>A query’s trip through the hardware</h2>
+  <div class="panel">
+    <svg id="m-svg" viewBox="0 0 1000 556" role="img" aria-label="A laptop, a server with CPU, RAM and SSD, and a query travelling between them"></svg>
+    <p class="cap" id="m-cap"></p>
+    <div class="ctrls"><button class="btn" id="m-prev">← Previous</button><button class="btn" id="m-next">Next →</button><button class="btn" id="m-auto">▶ Auto</button><button class="btn" id="m-re">↺ Replay step</button><span class="cnt" id="m-n"></span></div>
+  </div>
+  <div class="panel">
+    <h3>How long each box takes to answer</h3>
+    <div class="lat" id="m-lat"></div>
+    <p class="caption" style="font-size:12.5px;color:var(--muted)">Bars are on a log scale; typical orders of magnitude. The last column stretches 1 ns into 1 second so the gaps feel real.</p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>CPU</b> computes, <b>RAM</b> holds working data but forgets, the <b>SSD</b> keeps everything but is slow.</li><li>A query arrives through the <b>NIC</b>, is handled by a <b>thread</b>, and runs on a <b>core</b>.</li><li>Pages come from the SSD into the <b>buffer pool</b>; bytes climb RAM → L3 → L2 → L1 in <b>cache lines</b>.</li><li>One <b>SSD read</b> costs more than all the computation: keep hot pages in RAM.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 2 latency ladder ================= -->
+<section class="slide" data-title="2 · The latency ladder" data-demo="lt">
+<div class="in">
+  <div class="eyebrow"><b>01 · 1 The machine</b> · each rung is 10 to 1,000 times further down</div>
+  <h2>If reading L1 took one second, a trip to the SSD would take a day</h2>
+  <div class="panel">
+    <svg id="lt-svg" viewBox="0 0 1000 390" role="img" aria-label="A ladder of access latencies from L1 cache to a transatlantic round trip, on a log scale and in stretched human time"></svg>
+    <div class="formula" id="lt-f" hidden></div>
+    <p class="cap" id="lt-cap"></p>
+    <div class="ctrls"><button class="btn" id="lt-prev">← Previous</button><button class="btn" id="lt-next">Next →</button><button class="btn" id="lt-auto">▶ Auto</button><button class="btn" id="lt-re">↺ Replay step</button><span class="cnt" id="lt-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Latency ladder</b>: L1 ≈ 1 ns, RAM ≈ 100 ns, SSD page ≈ 100 µs, network round trip ≈ 0.5–90 ms.</li><li>Stretch 1 ns to 1 s: RAM is a <b>minute and a half</b>, an SSD read is <b>a day</b>.</li><li>SSD ≈ <span data-tex='10^3 \times'></span> RAM ≈ <span data-tex='10^5 \times'></span> L1.</li><li>Databases <b>cache</b>, use <b>indexes</b>, prefer <b>sequential I/O</b> and push work <b>to the data</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 3 processes ================= -->
+<section class="slide" data-title="3 · Processes, threads and memory" data-demo="pt">
+<div class="in">
+  <div class="eyebrow"><b>01 · 2 The engine</b> · boxes inside boxes</div>
+  <h2>What the OS gives a DBMS, and what the DBMS manages itself</h2>
+  <div class="panel">
+    <svg id="pt-svg" viewBox="0 0 1000 390" role="img" aria-label="Processes and threads inside the operating system; process-per-connection, thread-per-connection and worker-pool models; how a DBMS divides its memory"></svg>
+    <div class="formula" id="pt-f" hidden></div>
+    <p class="cap" id="pt-cap"></p>
+    <div class="ctrls"><button class="btn" id="pt-prev">← Previous</button><button class="btn" id="pt-next">Next →</button><button class="btn" id="pt-auto">▶ Auto</button><button class="btn" id="pt-re">↺ Replay step</button><span class="cnt" id="pt-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Process</b> = private address space; <b>threads</b> share it and run on cores.</li><li><b>Process per connection</b> (PostgreSQL): fork a backend, share data through <b>shared memory</b>.</li><li><b>Thread per connection</b> (MySQL): one address space, cheaper but less isolated. <b>Worker pool</b>: one worker per core runs small <b>tasks</b>.</li><li>RAM = <b>buffer pool</b> + <b>working memory</b> (sorts, hashes; spill when full) + log buffers + OS.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 4 architecture ================= -->
+<section class="slide" data-title="4 · The architecture of a DBMS" data-demo="ar">
+<div class="in">
+  <div class="eyebrow"><b>01 · 2 The engine</b> · a zoomable map (Hellerstein, Stonebraker, Hamilton)</div>
+  <h2>Every relational engine has the same five parts</h2>
+  <div class="panel">
+    <svg id="ar-svg" viewBox="0 0 1000 390" role="img" aria-label="Map of a database system: client communications, process manager, relational query processor, transactional storage manager and shared components, zooming into each"></svg>
+    <div class="formula" id="ar-f" hidden></div>
+    <p class="cap" id="ar-cap"></p>
+    <div class="ctrls"><button class="btn" id="ar-prev">← Previous</button><button class="btn" id="ar-next">Next →</button><button class="btn" id="ar-auto">▶ Auto</button><button class="btn" id="ar-re">↺ Replay step</button><span class="cnt" id="ar-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Five parts: <b>client communications</b>, <b>process manager</b>, <b>query processor</b>, <b>storage manager</b>, <b>shared components</b>.</li><li>Query processor: <b>parser</b> → <b>rewriter</b> → <b>optimizer</b> → <b>executor</b>.</li><li>Storage manager: <b>access methods</b>, <b>buffer manager</b>, <b>lock manager</b>, <b>log manager</b>.</li><li>The <b>catalog</b> describes the database itself and feeds the optimizer its <b>statistics</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 5 query's life ================= -->
+<section class="slide" data-title="5 · A query's life inside the engine" data-demo="q">
+<div class="in">
+  <div class="eyebrow"><b>01 · 2 The engine</b> · level 1: inside the DBMS process</div>
+  <h2>Text → tree → checked tree → plan → rows</h2>
+  <div class="sql" id="q-sql"></div>
+  <div class="panel">
+    <svg id="q-svg" viewBox="0 0 1000 440" role="img" aria-label="The five stages of query processing"></svg>
+    <p class="cap" id="q-cap"></p>
+    <div class="ctrls"><button class="btn" id="q-prev">← Previous</button><button class="btn" id="q-next">Next →</button><button class="btn" id="q-auto">▶ Auto</button><button class="btn" id="q-re">↺ Replay step</button><span class="cnt" id="q-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Parser</b>: text → syntax tree; grammar only.</li><li><b>Binder</b>: names → real columns and types, using the <b>catalog</b>.</li><li><b>Optimizer</b>: rewrite (push <b>filters</b> below joins) and pick the plan with the lowest estimated <b>cost</b>.</li><li><b>Executor</b>: rows flow up through operators; <b>storage</b> supplies pages.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 6 OLTP vs OLAP ================= -->
+<section class="slide" data-title="6 · OLTP and OLAP" data-demo="ol">
+<div class="in">
+  <div class="eyebrow"><b>01 · 3 What it is for</b> · a heat-map on the same table</div>
+  <h2>Transactions touch a few whole rows; analytics touch a few whole columns</h2>
+  <div class="panel">
+    <svg id="ol-svg" viewBox="0 0 1000 390" role="img" aria-label="An orders table drawn as a grid; transactional queries light up single rows, analytical queries light up whole columns; row-store and column-store layouts"></svg>
+    <div class="formula" id="ol-f" hidden></div>
+    <p class="cap" id="ol-cap"></p>
+    <div class="ctrls"><button class="btn" id="ol-prev">← Previous</button><button class="btn" id="ol-next">Next →</button><button class="btn" id="ol-auto">▶ Auto</button><button class="btn" id="ol-re">↺ Replay step</button><span class="cnt" id="ol-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>OLTP</b>: few whole rows, many short reads and writes, milliseconds.</li><li><b>OLAP</b>: few columns of all rows, few long read-only scans and aggregates.</li><li><b>Row store</b> suits OLTP; <b>column store</b> reads only needed columns and <b>compresses</b> well.</li><li>Companies copy OLTP → OLAP with <b>ETL</b>; <b>HTAP</b> tries to do both.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 7 data models ================= -->
+<section class="slide" data-title="7 · Data models through history" data-demo="dm">
+<div class="in">
+  <div class="eyebrow"><b>01 · 3 What it is for</b> · what goes around comes around</div>
+  <h2>Sixty years of data models, and the one that keeps absorbing the rest</h2>
+  <div class="panel">
+    <svg id="dm-svg" viewBox="0 0 1000 390" role="img" aria-label="A timeline of data models with the same customer and orders drawn in each: hierarchical, network, relational, document, graph and vector"></svg>
+    <div class="formula" id="dm-f" hidden></div>
+    <p class="cap" id="dm-cap"></p>
+    <div class="ctrls"><button class="btn" id="dm-prev">← Previous</button><button class="btn" id="dm-next">Next →</button><button class="btn" id="dm-auto">▶ Auto</button><button class="btn" id="dm-re">↺ Replay step</button><span class="cnt" id="dm-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Hierarchical</b> (IMS) and <b>network</b> (CODASYL): records linked by pointers, queries navigate by hand.</li><li><b>Relational</b> (Codd): flat tables, relate by <b>values</b>, declarative queries → <b>data independence</b>.</li><li><b>Documents</b> repeat the hierarchical trade-off; <b>graphs</b> query edge patterns (SQL/PGQ).</li><li><b>Vectors</b>: embeddings + nearest-neighbour search. SQL keeps <b>absorbing</b> each new model.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= summary ================= -->
+<section class="slide" data-title="The map for the next ten atlases">
+<div class="in">
+  <div class="eyebrow"><b>01 · summary</b> · every later atlas zooms into one box</div>
+  <h2>The map you will keep coming back to</h2>
+  <div class="grid g3">
+    <div class="card"><h3>02 · Storage</h3><p>The SSD box and the buffer pool: pages, files, slotted pages, and which pages stay in RAM.</p></div>
+    <div class="card"><h3>03 · Indexes</h3><p>Access methods: B+trees, hash tables and their concurrency, so a lookup reads a few pages instead of all.</p></div>
+    <div class="card"><h3>04 · Execution</h3><p>The executor box: iterators, vectors, compiled pipelines, parallelism across cores.</p></div>
+    <div class="card"><h3>05 · Optimization</h3><p>The optimizer box: rewrites, cardinality estimates, join orders, cost models.</p></div>
+    <div class="card"><h3>06–09 · Beyond tables</h3><p>Joins in theory and practice, graph systems, text-to-SQL, and language-model calls inside the query engine.</p></div>
+    <div class="card"><h3>10–11 · Beyond one machine</h3><p>Distributed and cloud analytics; transactions and recovery: the lock and log managers of the storage box.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ================= recall ================= -->
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>01 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Roughly how many times slower is an SSD page read than a RAM access, and than an L1 access?</summary><p>About 1,000 times slower than RAM (100 µs vs 100 ns) and 100,000 times slower than L1 (1 ns). Stretched so L1 is a second, the SSD read takes more than a day.</p></details>
+    <details><summary>Why does a DBMS keep its own buffer pool instead of trusting the OS page cache?</summary><p>It knows which pages matter (index roots, pages a scan will need), when a page may be written (only after its log record, for recovery) and how to avoid double buffering. The OS sees only anonymous file pages.</p></details>
+    <details><summary>Compare process-per-connection, thread-per-connection and a worker pool.</summary><p>PostgreSQL forks a process per client and shares buffers through shared memory: isolation, but heavy per connection. MySQL uses a thread per client in one address space. Modern analytical engines run one worker per core and split queries into small tasks, so thousands of clients don’t mean thousands of threads.</p></details>
+    <details><summary>Name the five parts of the DBMS architecture and one job of each.</summary><p>Client communications (connections, protocol); process manager (admission, scheduling); relational query processor (parse, rewrite, optimize, execute); transactional storage manager (access methods, buffers, locks, log); shared components (catalog, memory, replication, utilities).</p></details>
+    <details><summary>What does the binder need that the parser doesn’t?</summary><p>The <b>catalog</b>: which tables and columns exist, their types, and statistics. The parser checks only grammar.</p></details>
+    <details><summary>Why did the optimizer push the filter below the join?</summary><p>Filtering 3,000 users to about 40 first means the join produces about 13,300 rows instead of 1,000,000. Same answer, about 75× less work.</p></details>
+    <details><summary>What does an OLTP query touch, and an OLAP query? Which storage layout suits each?</summary><p>OLTP: a few whole rows, many times a second: row stores. OLAP: a few columns of very many rows: column stores, which read only the needed columns and compress them well.</p></details>
+    <details><summary>Why did the document model feel like a return of the hierarchical model?</summary><p>Nesting orders inside customers is fast for the one access path it was built for, and awkward for any other (all orders of a product). That was IMS’s problem in the 1960s; the relational model’s answer is to store flat tables and join by value.</p></details>
+    <details><summary>What is the main lesson of “What Goes Around Comes Around… And Around”?</summary><p>New data models keep appearing, but SQL and the relational model absorb their good ideas (JSON columns, graph queries in SQL/PGQ, vector indexes), while the models that leave the relational world tend to rebuild its features later.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+
+demos.m=(()=>{ const svg=$('#m-svg'); const m={};
+  const LAT=[['l1','L1 cache',1e-9],['l2','L2 cache',4e-9],['l3','L3 cache',15e-9],['ram','RAM',100e-9],['ssd','SSD read (8 KB page)',100e-6],['net','network round trip, same data centre',500e-6]];
+  const human=s=>{ const t=s*1e9; if(t<60) return fmt(t)+' s'; if(t<3600) return (t/60).toFixed(1)+' min'; if(t<86400) return (t/3600).toFixed(1)+' h'; return (t/86400).toFixed(1)+' days'; };
+  const nice=s=> s<1e-6? fmt(s*1e9)+' ns' : s<1e-3? fmt(s*1e6)+' µs' : fmt(s*1e3)+' ms';
+  const col={l1:'var(--mem)',l2:'var(--mem)',l3:'var(--mem)',ram:'var(--mem)',ssd:'var(--disk)',net:'var(--net)'};
+  $('#m-lat').innerHTML=LAT.map(([k,n,s])=>`<div class="r" data-k="${k}"><span>${n}</span><span><span class="t" style="display:block;width:${Math.max(3,(Math.log10(s)+9.4)/(Math.log10(5e-4)+9.4)*100)}%;background:${col[k]}"></span></span><span>${nice(s)}</span><span class="h">${human(s)}</span></div>`).join('');
+  const lat=(...ks)=>$$('#m-lat .r').forEach(r=>r.classList.toggle('on',ks.includes(r.dataset.k)));
+  const MATCH=new Set([5,17,31]);
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg);
+    box(g,10,190,160,170,{fill:'var(--net-soft)',stroke:'var(--net)'}); label(g,22,212,'YOUR LAPTOP',{fill:'var(--net)',weight:600,ls:'.08em'});
+    m.cli=box(g,22,228,136,58,{stroke:'var(--net)'}); label(g,90,250,'python script',{anchor:'middle',fill:'var(--ink)',size:12}); m.cliT=label(g,90,272,'sends one query',{anchor:'middle',size:10.5});
+    S('line',{x1:170,y1:275,x2:252,y2:275,stroke:'var(--net)','stroke-width':2,'stroke-dasharray':'5 4'},g); label(g,205,266,'network',{anchor:'middle',size:10,fill:'var(--net)'});
+    box(g,240,12,748,536,{rx:12}); label(g,256,32,'DATABASE SERVER · one machine',{weight:600,ls:'.08em'});
+    m.nic=box(g,252,255,44,40,{fill:'var(--net-soft)',stroke:'var(--net)',rx:6}); label(g,274,279,'NIC',{anchor:'middle',fill:'var(--net)',weight:600});
+    box(g,312,40,322,182,{fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); label(g,326,58,'CPU',{fill:'var(--cpu)',weight:700,ls:'.08em'});
+    m.cores=[]; m.l1=[]; m.l2=[];
+    for(let i=0;i<4;i++){ const x=324+i*76; m.cores.push(box(g,x,66,68,84,{stroke:'var(--cpu)',rx:6})); label(g,x+34,82,'core '+(i+1),{anchor:'middle',fill:'var(--ink)',weight:600});
+      m.l1.push(box(g,x+8,90,52,18,{rx:3,fill:'var(--sunk)',sw:1})); label(g,x+34,103,'L1',{anchor:'middle',size:10});
+      m.l2.push(box(g,x+8,114,52,26,{rx:3,fill:'var(--sunk)',sw:1})); label(g,x+34,131,'L2',{anchor:'middle',size:10}); }
+    m.l3=box(g,324,160,298,48,{rx:5,fill:'var(--sunk)',sw:1}); label(g,473,189,'L3 cache · shared by the cores',{anchor:'middle',size:11});
+    box(g,312,238,432,302,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,326,256,'RAM · fast, forgets everything at power-off',{fill:'var(--mem)',weight:700});
+    box(g,324,264,408,24,{rx:5,fill:'var(--sunk)',sw:1}); label(g,528,280,'operating system kernel',{anchor:'middle',size:10.5});
+    box(g,324,296,408,234,{stroke:'var(--mem)'}); label(g,336,313,'DBMS PROCESS · one program (postgres, duckdb…)',{fill:'var(--ink)',weight:600,size:10.5});
+    m.w=[]; for(let i=0;i<4;i++){ const x=336+i*97; m.w.push(box(g,x,322,88,40,{fill:'var(--cpu-soft)',stroke:'var(--cpu)',rx:6,sw:1.2})); label(g,x+44,346,'thread '+(i+1),{anchor:'middle',fill:'var(--ink)',size:11}); }
+    box(g,336,374,384,146,{fill:'var(--mem-soft)',stroke:'var(--mem)',rx:6,sw:1.2}); label(g,348,392,'BUFFER POOL · 8 frames',{fill:'var(--mem)',weight:600,size:10.5});
+    m.fr=[]; ['p2','p9','p4','','p11','p0','','p5'].forEach((p,i)=>{ const x=348+i*46; const r=box(g,x,402,38,104,{rx:4,fill:p?'var(--disk-soft)':'var(--surface)',stroke:p?'var(--disk)':'var(--line)',sw:1.2}); const t=label(g,x+19,458,p||'free',{anchor:'middle',fill:p?'var(--disk)':'var(--muted)',weight:600,size:p?12:10}); m.fr.push({r,t}); });
+    m.note=label(g,720,392,'',{anchor:'end',weight:600,size:11});
+    box(g,758,238,218,302,{fill:'var(--disk-soft)',stroke:'var(--disk)'}); label(g,772,256,'SSD · slow, keeps everything',{fill:'var(--disk)',weight:700});
+    label(g,772,282,'orders table file · 8 KB pages',{size:10.5});
+    m.pg=[]; for(let k=0;k<12;k++){ const r=Math.floor(k/3), c=k%3, x=772+c*64, y=296+r*58; m.pg.push({x,y,r:box(g,x,y,56,48,{rx:4,stroke:'var(--disk)',sw:1.2})}); label(g,x+28,y+29,'p'+k,{anchor:'middle',fill:'var(--disk)',weight:600,size:12}); }
+    m.panel=S('g',{opacity:0},g); box(m.panel,650,40,326,182,{stroke:'var(--cpu)'}); label(m.panel,664,60,"core 2 runs: WHERE city = 'Montréal'",{fill:'var(--cpu)',weight:600,size:11});
+    m.cells=[]; for(let k=0;k<40;k++){ const x=664+(k%10)*30, y=72+Math.floor(k/10)*28; m.cells.push(box(m.panel,x,y,24,20,{rx:3,fill:'var(--sunk)',stroke:'none'})); }
+    m.ctr=label(m.panel,664,208,'rows checked 0 / 40 · matches 0',{fill:'var(--ink)',size:11.5,weight:600});
+    m.fx=S('g',{},svg); }
+  function packet(txt,fill){ const g=S('g',{},m.fx); const w=txt.length*6.8+18; S('rect',{x:-w/2,y:-11,width:w,height:22,rx:6,fill},g); S('text',{x:0,y:4,'text-anchor':'middle','font-size':11,fill:'#fff','font-weight':600},g,txt); return g; }
+  const hot=(r,on,c)=>{ r.setAttribute('stroke-width',on?3:1.5); if(c) r.setAttribute('stroke',c); };
+  const steps=[
+    {cap:"<b>The map.</b> The <span style='color:var(--cpu)'>CPU</span> computes but holds almost nothing. <span style='color:var(--mem)'>RAM</span> holds the working data but forgets it at power-off. The <span style='color:var(--disk)'>SSD</span> keeps everything but is far away. The database is one ordinary process living in RAM. It has threads that do the work and a big region it manages itself, the buffer pool.",
+     run:async c=>{ lat(); }},
+    {cap:"A query leaves your laptop as a few network packets, reaches the server's network card (NIC), and the DBMS hands it to one of its <b>threads</b>.",
+     run:async c=>{ lat('net'); const p=packet('SELECT …','var(--net)'); mv(p,90,254); await c.along(1700,[[90,254],[205,275],[274,275],[300,302],[477,302],[477,342]],(x,y)=>mv(p,x,y)); p.remove(); hot(m.w[1],true); }},
+    {cap:"The operating system runs that thread on a <b>core</b>. A thread is a list of instructions; a core is the hardware that executes them. Four cores means at most four threads running at the same instant.",
+     run:async c=>{ const l=S('line',{x1:452,y1:322,x2:452,y2:322,stroke:'var(--cpu)','stroke-width':2.5,'stroke-dasharray':'6 4'},m.fx); await c.tw(800,k=>{ l.setAttribute('y2',lerp(322,150,k)); }); hot(m.cores[1],true); m.cores[1].setAttribute('fill','var(--cpu-soft)'); }},
+    {cap:"To filter the orders, the thread needs <b>page p7</b> of the orders file. It looks in the buffer pool first: is p7 already in RAM?",
+     run:async c=>{ for(let i=0;i<8;i++){ hot(m.fr[i].r,true,'var(--mem)'); await c.wait(150); hot(m.fr[i].r,false,m.fr[i].t.textContent==='free'?'var(--line)':'var(--disk)'); } m.note.setAttribute('fill','var(--bad)'); m.note.textContent='p7 is not in RAM → miss'; }},
+    {cap:"It isn't, so the DBMS asks the SSD for that 8 KB page and copies it into a <b>free frame</b>. This is the slow trip: about 100 µs, a thousand times slower than reading RAM.",
+     run:async c=>{ lat('ssd'); const s=m.pg[7]; const r=box(m.fx,s.x,s.y,56,48,{rx:4,fill:'var(--disk)',stroke:'var(--disk)'}); hot(s.r,true);
+       await c.tw(1500,k=>{ r.setAttribute('x',lerp(s.x,486,k)); r.setAttribute('y',lerp(s.y,402,k)); r.setAttribute('width',lerp(56,38,k)); r.setAttribute('height',lerp(48,104,k)); });
+       r.remove(); hot(s.r,false); const f=m.fr[3]; f.r.setAttribute('fill','var(--disk-soft)'); f.r.setAttribute('stroke','var(--disk)'); f.t.textContent='p7'; f.t.setAttribute('fill','var(--disk)'); f.t.setAttribute('font-size',12); m.note.setAttribute('fill','var(--disk)'); m.note.textContent='p7 loaded from SSD · ≈100 µs'; }},
+    {cap:"Now the core reads the page. Bytes climb <b>RAM → L3 → L2 → L1</b> in 64-byte cache lines. Once a line is in L1, each access costs about a nanosecond.",
+     run:async c=>{ lat('ram'); const r=S('rect',{width:22,height:12,rx:2,fill:'var(--mem)',x:-11,y:-6},m.fx); mv(r,505,454);
+       await c.along(900,[[505,454],[505,226],[473,184]],(x,y)=>mv(r,x,y)); m.l3.setAttribute('fill','var(--mem-soft)'); lat('l3');
+       await c.along(500,[[473,184],[434,127]],(x,y)=>mv(r,x,y)); m.l2[1].setAttribute('fill','var(--mem-soft)'); lat('l2');
+       await c.along(400,[[434,127],[434,99]],(x,y)=>mv(r,x,y)); m.l1[1].setAttribute('fill','var(--mem-soft)'); lat('l1'); r.remove(); }},
+    {cap:"The core runs the filter over the page's 40 rows; 3 of them have city = 'Montréal'. This part is pure computation, served entirely from cache.",
+     run:async c=>{ lat('l1'); await c.tw(300,k=>m.panel.setAttribute('opacity',k)); let done=0, hit=0;
+       await c.tw(2000,k=>{ const n=Math.floor(k*40); for(;done<n;done++){ const ok=MATCH.has(done); if(ok) hit++; m.cells[done].setAttribute('fill',ok?'var(--ok)':'var(--line)'); } m.ctr.textContent=`rows checked ${done} / 40 · matches ${hit}`; },true); }},
+    {cap:"The 3 rows travel back to the laptop. Look where the time went: one SSD read cost more than everything else combined. That is why half of a database engine exists to keep hot pages in RAM, and to avoid reading pages it doesn't need.",
+     run:async c=>{ lat('net'); const p=packet('3 rows','var(--ok)'); mv(p,434,150); await c.along(1500,[[434,150],[434,230],[300,230],[274,275],[205,275],[90,254]],(x,y)=>mv(p,x,y)); p.remove(); m.cliT.textContent='3 rows received ✓'; m.cliT.setAttribute('fill','var(--ok)'); }},
+  ];
+  return Stepper('m',steps,()=>{ build(); lat(); }); })();
+
+
+demos.q=(()=>{ const svg=$('#q-svg'); const st={};
+  const SQL=[['kw','SELECT'],' ',['b','u.name'],', ',['kw','SUM'],'(',['b','o.total'],')',' ',['kw','FROM'],' ',['b','users'],' u ',['kw','JOIN'],' ',['b','orders'],' o ',['kw','ON'],' ',['b','o.user_id'],' = ',['b','u.id'],' ',['kw','WHERE'],' ',['b','u.city'],' = ',"'Montréal'",' ',['kw','GROUP BY'],' u.name'];
+  $('#q-sql').innerHTML=SQL.map(s=>typeof s==='string'?s.replace(/</g,'&lt;'):`<span class="${s[0]==='kw'?'kw':'b'}" ${s[0]==='b'?`data-b="${s[1]}"`:''}>${s[1]}</span>`).join('');
+  const sqlB=(names)=>$$('#q-sql span.b').forEach(e=>e.classList.toggle('ok',names.includes(e.dataset.b)));
+  const STG=[['Parser','text → tree'],['Binder','names → real columns'],['Optimizer','tree → cheapest plan'],['Executor','plan → rows'],['Storage','pages ↔ disk']];
+  function build(){ svg.innerHTML=''; arrowDef(svg,'qa'); arrowDef(svg,'qd','var(--data)'); const g=S('g',{},svg); st.stage=[];
+    STG.forEach(([n,s],i)=>{ const x=20+i*196; st.stage.push(box(g,x,14,172,52)); label(g,x+86,36,n,{anchor:'middle',fill:'var(--ink)',weight:700,size:13}); label(g,x+86,54,s,{anchor:'middle',size:10.5}); if(i<4) S('path',{d:`M${x+174} 40 h16`,stroke:'var(--muted)','stroke-width':1.5,'marker-end':'url(#qa)'},g); });
+    st.wk=S('g',{},svg); sqlB([]); }
+  function stage(i){ st.stage.forEach((r,k)=>{ const on=k===i, c=k===4?'mem':'cpu'; r.setAttribute('fill',on?`var(--${c}-soft)`:'var(--surface)'); r.setAttribute('stroke',on?`var(--${c})`:'var(--line)'); r.setAttribute('stroke-width',on?2.5:1.5); }); }
+  function clear(){ st.wk.innerHTML=''; }
+  function node(p,x,y,w,lines,o={}){ const h=o.h||(lines.length*15+14); const g=S('g',{},p); mv(g,x,y); const r=box(g,-w/2,-h/2,w,h,{rx:7,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)',sw:o.sw??1.5});
+    lines.forEach((t,i)=>label(g,0,-h/2+19+i*15,t,{anchor:'middle',fill:i===0?'var(--ink)':'var(--muted)',weight:i===0?600:500,size:i===0?12:11}));
+    const n={g,r,x,y,w,h,set(nx,ny){ n.x=nx; n.y=ny; mv(g,nx,ny); }}; return n; }
+  const fade=(c,el,d=300)=>{ el.setAttribute('opacity',0); return c.tw(d,k=>el.setAttribute('opacity',k)); };
+  function edges(p,list){ const ls=list.map(([a,b])=>({a,b,l:S('line',{stroke:'var(--muted)','stroke-width':1.5},p)})); const draw=()=>ls.forEach(e=>{ e.l.setAttribute('x1',e.a.x); e.l.setAttribute('y1',e.a.y+e.a.h/2); e.l.setAttribute('x2',e.b.x); e.l.setAttribute('y2',e.b.y-e.b.h/2); }); draw(); return {ls,draw}; }
+  function plan(p,after){ const E=S('g',{},p), N=S('g',{},p); const P={};
+    P.agg=node(N,260,120,210,['Aggregate','SUM(total) by name'],{stroke:'var(--cpu)'});
+    P.flt=node(N,after?150:260,after?272:194,210,['Filter',"city = 'Montréal'"],{stroke:'var(--cpu)'});
+    P.join=node(N,260,after?194:268,210,['Hash join','user_id = id'],{stroke:'var(--cpu)'});
+    P.su=node(N,150,354,180,['Scan users','3,000 rows'],{stroke:'var(--disk)',fill:'var(--disk-soft)'});
+    P.so=node(N,380,354,180,['Scan orders','1,000,000 rows'],{stroke:'var(--disk)',fill:'var(--disk-soft)'});
+    P.E=E; P.N=N; P.ed=edges(E,after?[[P.agg,P.join],[P.join,P.flt],[P.flt,P.su],[P.join,P.so]]:[[P.agg,P.flt],[P.flt,P.join],[P.join,P.su],[P.join,P.so]]); return P; }
+  const steps=[
+    {cap:"Every query goes through the same five boxes, all inside the DBMS process. Each box turns the query into something more concrete: <b>text → syntax tree → checked tree → plan → rows</b>.",
+     run:async c=>{ stage(-1); clear(); const g=S('g',{},st.wk); for(let i=0;i<5;i++){ const x=20+i*196+86; const t=label(g,x,110,['① grammar','② meaning','③ strategy','④ work','⑤ bytes'][i],{anchor:'middle',fill:'var(--ink)',size:12,weight:600}); await fade(c,t,250); } }},
+    {cap:"<b>Parser.</b> It cuts the text into tokens and arranges them into a syntax tree. It only checks grammar: it doesn't yet know whether a table called <span class='mono'>users</span> exists.",
+     run:async c=>{ stage(0); clear(); const g=S('g',{},st.wk);
+       const toks=['SELECT','u.name',',','SUM','(','o.total',')','FROM','users','u','JOIN','orders','o','ON','o.user_id','=','u.id','WHERE','u.city','=',"'Montréal'",'GROUP BY','u.name'];
+       const KW=new Set(['SELECT','SUM','FROM','JOIN','ON','WHERE','GROUP BY']); let x=24, y=92;
+       for(const t of toks){ const w=t.length*7.4+16; if(x+w>978){ x=24; y+=32; } const ch=S('g',{opacity:0},g); mv(ch,x,y); box(ch,0,0,w,24,{rx:5,fill:KW.has(t)?'var(--cpu-soft)':'var(--sunk)',stroke:'none'}); label(ch,w/2,16,t,{anchor:'middle',fill:KW.has(t)?'var(--cpu)':'var(--ink)',size:12,weight:600}); x+=w+6; ch.setAttribute('opacity',1); await c.wait(55); }
+       const E=S('g',{},g), N=S('g',{},g); const root=node(N,500,196,220,['SELECT statement']); await fade(c,root.g);
+       const kids=[[130,['select list','u.name, SUM(o.total)']],[375,['from','users u JOIN orders o','ON o.user_id = u.id']],[620,['where',"u.city = 'Montréal'"]],[865,['group by','u.name']]];
+       for(const [kx,lines] of kids){ const n=node(N,kx,300,226,lines); const l=S('line',{x1:500,y1:196+root.h/2,x2:kx,y2:300-n.h/2,stroke:'var(--muted)','stroke-width':1.5},E); await Promise.all([fade(c,n.g,250),fade(c,l,250)]); }
+       await fade(c,label(g,500,400,"Grammar is fine. Whether these names exist is the binder's question.",{anchor:'middle',size:12}),300); }},
+    {cap:"<b>Binder.</b> Every name is looked up in the <b>catalog</b>, the database's own description of its tables. <span class='mono'>u.city</span> becomes the real column <span class='mono'>users.city</span>, of type text. A typo would fail here with \"column does not exist\". The binder also brings along statistics, which the optimizer needs next.",
+     run:async c=>{ stage(1); clear(); const g=S('g',{},st.wk); sqlB([]);
+       const cat=S('g',{},g); box(cat,600,84,378,344,{stroke:'var(--mem)'}); label(cat,616,104,'CATALOG · tables, columns, statistics',{fill:'var(--mem)',weight:600,size:11});
+       const rows={}; const R=(k,y,t,head)=>{ const r=box(cat,612,y-15,354,22,{rx:4,fill:head?'var(--sunk)':'var(--surface)',stroke:'none'}); label(cat,622,y,t,{fill:head?'var(--ink)':'var(--muted)',weight:head?600:500,size:11.5}); rows[k]={r,y:y-4}; };
+       R('users',130,'users · 3,000 rows',1); R('users.id',156,'  id      int'); R('users.name',180,'  name    text'); R('users.city',204,'  city    text · 75 distinct values');
+       R('orders',246,'orders · 1,000,000 rows',1); R('orders.id',272,'  id      int'); R('orders.user_id',296,'  user_id int'); R('orders.total',320,'  total   numeric');
+       label(cat,616,372,'Statistics like "75 distinct cities" let the',{size:11}); label(cat,616,390,'optimizer guess how many rows a filter keeps.',{size:11});
+       await fade(c,cat,300);
+       const ids=[['users','users','table'],['u.id','users.id','int'],['u.name','users.name','text'],['u.city','users.city','text'],['orders','orders','table'],['o.user_id','orders.user_id','int'],['o.total','orders.total','numeric']];
+       const seen=[];
+       for(let i=0;i<ids.length;i++){ const [n,real,ty]=ids[i]; const y=86+i*48; const b=S('g',{},g); box(b,24,y,340,36,{rx:6}); label(b,38,y+23,n,{fill:'var(--ink)',weight:600,size:12.5}); await fade(c,b,180);
+         const tr=rows[real]; const l=S('line',{x1:364,y1:y+18,x2:364,y2:y+18,stroke:'var(--ok)','stroke-width':1.5},g); await c.tw(350,k=>{ l.setAttribute('x2',lerp(364,612,k)); l.setAttribute('y2',lerp(y+18,tr.y,k)); });
+         tr.r.setAttribute('fill','var(--ok-soft)'); label(b,350,y+23,`→ ${real} : ${ty} ✓`,{anchor:'end',fill:'var(--ok)',size:11.5,weight:600}); seen.push(n); sqlB(seen); await c.wait(200); l.setAttribute('stroke-opacity',.35); } }},
+    {cap:"<b>Optimizer.</b> Plan A follows the SQL literally: join everything, then filter. The optimizer rewrites it, pushing the filter <i>below</i> the join, and estimates both plans from the statistics: "+tx(String.raw`\tfrac{3000\ \text{users}}{75\ \text{cities}} \approx 40\ \text{users}`)+". The join of plan B produces about 75× fewer rows, so plan B wins.",
+     run:async c=>{ stage(2); clear(); sqlB(['u.name','o.total','users','orders','o.user_id','u.id','u.city']); const g=S('g',{},st.wk); const P=plan(g,false); await fade(c,g,350);
+       const R=S('g',{},g); label(R,560,112,'Plan A · join, then filter',{fill:'var(--ink)',weight:600,size:12.5}); label(R,560,134,'rows coming out of the join',{size:11});
+       const bA=box(R,560,142,0,20,{rx:4,fill:'var(--data)',stroke:'none'}); const tA=label(R,560,180,'',{fill:'var(--ink)',size:12,weight:600});
+       await c.tw(700,k=>{ bA.setAttribute('width',k*400); tA.textContent='≈ '+fmt(k*1e6); }); tA.textContent='≈ 1,000,000 · then the filter drops 98.7%'; await c.wait(500);
+       const rl=label(g,560,226,'rewrite: push the filter below the join ↓',{fill:'var(--cpu)',size:12,weight:600}); await fade(c,rl,250);
+       P.ed.ls.forEach(e=>e.l.remove()); P.ed=edges(P.E,[[P.agg,P.join],[P.join,P.flt],[P.flt,P.su],[P.join,P.so]]);
+       await c.tw(1300,k=>{ P.flt.set(lerp(260,150,k),lerp(194,272,k)); P.join.set(260,lerp(268,194,k)); P.ed.draw(); });
+       label(R,560,272,'Plan B · filter first',{fill:'var(--ink)',weight:600,size:12.5}); label(R,560,294,'the filter keeps about 40 users, then joins',{size:11});
+       const bB=box(R,560,302,0,20,{rx:4,fill:'var(--data)',stroke:'none'}); const tB=label(R,560,340,'',{fill:'var(--ink)',size:12,weight:600});
+       await c.tw(700,k=>{ bB.setAttribute('width',Math.max(2,k*400*13300/1e6)); tB.textContent='≈ '+fmt(k*13300); }); tB.textContent='≈ 13,300 rows out of the join';
+       R.children[0].setAttribute('fill','var(--muted)'); bA.setAttribute('fill-opacity',.35);
+       await fade(c,label(R,560,380,'✓ plan B chosen · ≈75× fewer rows to carry',{fill:'var(--ok)',size:12.5,weight:600}),300); }},
+    {cap:"<b>Executor and storage.</b> The executor runs plan B. <span style='color:var(--disk)'>Pages</span> come up from storage into the scans. <span style='color:var(--data)'>Rows</span> flow upward: most users die at the filter (red), the 40 survivors fill the join's hash table, every order probes it, and matches flow up into the aggregate. The next sample zooms into how rows move between two operators.",
+     run:async c=>{ stage(3); clear(); sqlB(['u.name','o.total','users','orders','o.user_id','u.id','u.city']); const g=S('g',{},st.wk); const P=plan(g,true);
+       const ht=S('g',{},g); box(ht,376,178,150,32,{rx:6,fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(ht,451,199,'hash table · 40 users',{anchor:'middle',fill:'var(--mem)',size:11,weight:600});
+       const out=label(g,400,94,'',{fill:'var(--ok)',size:12,weight:600});
+       const fx=S('g',{},g); const parts=[];
+       const add=(t0,dur,pts,fill,r,die)=>{ const e=S('circle',{r,fill,opacity:0},fx); parts.push({t0,dur,pts,e,die}); };
+       for(let i=0;i<14;i++) add(i*260,1500,[[890,66],[890,240],[560,354],[470,354]],'var(--disk)',5);   // pages from storage
+       for(let i=0;i<26;i++){ const keep=i%8===3; add(300+i*150,keep?1700:900,keep?[[150,330],[150,248],[205,206]]:[[150,330],[150,290]],'var(--data)',4.5,keep?null:.8); }
+       for(let i=0;i<34;i++) add(400+i*120,1400,[[380,330],[380,240],[305,206]],'var(--data)',4.5,i%3?.95:null);
+       for(let i=0;i<12;i++) add(1400+i*330,900,[[260,170],[260,146]],'var(--data)',4.5);
+       for(let i=0;i<6;i++) add(2200+i*600,700,[[260,94],[260,76]],'var(--ok)',5);
+       stage(3); st.stage[4].setAttribute('stroke','var(--mem)'); st.stage[4].setAttribute('stroke-width',2.5); st.stage[4].setAttribute('fill','var(--mem-soft)');
+       const T=6400; let grp=0;
+       await c.tw(T,k=>{ const t=k*T; parts.forEach(p=>{ const u=(t-p.t0)/p.dur; if(u<0||u>1){ p.e.setAttribute('opacity',0); return; } const [x,y]=at(p.pts,p.die!=null?Math.min(u,p.die):u); p.e.setAttribute('cx',x); p.e.setAttribute('cy',y);
+         if(p.die!=null&&u>p.die){ p.e.setAttribute('fill','var(--bad)'); p.e.setAttribute('opacity',Math.max(0,1-(u-p.die)/(1-p.die))); } else p.e.setAttribute('opacity',1); });
+         grp=Math.min(40,Math.floor(Math.max(0,t-2200)/90)); out.textContent=grp?`${grp} result rows (one per name) ↑`:''; },true);
+       out.textContent='40 result rows (one per name) ↑'; }},
+  ];
+  return Stepper('q',steps,build); })();
+
+
+/* ======================================================================
+   2 · THE LATENCY LADDER
+   ====================================================================== */
+demos.lt=(()=>{ const svg=$('#lt-svg'); let v={}; const formula=fmla('lt-f');
+  const R=[['L1 cache',1e-9,'mem','tight loops, SIMD (F1)'],['L2 cache',4e-9,'mem',''],['L3 cache',15e-9,'mem','shared by all cores'],['RAM',100e-9,'mem','the buffer pool lives here'],
+    ['SSD read, 8 KB page',100e-6,'disk','indexes avoid reads (03)'],['network, same data centre',500e-6,'net','batch, push work to data'],['hard-disk seek',10e-3,'disk','only sequential I/O pays'],['round trip Europe ↔ US',90e-3,'net','replicas near users']];
+  const W=s=>Math.max(6,(Math.log10(s)+9.3)/(Math.log10(0.1)+9.3)*300);
+  const nice=s=>s<1e-6?num(s*1e9)+' ns':s<1e-3?num(s*1e6)+' µs':num(s*1e3)+' ms';
+  const human=s=>{ const t=s*1e9; if(t<60) return t.toFixed(t<10?0:0)+' s'; if(t<3600) return (t/60).toFixed(1)+' min'; if(t<86400) return (t/3600).toFixed(1)+' hours'; if(t<86400*365) return (t/86400).toFixed(1)+' days'; return (t/86400/365).toFixed(1)+' years'; };
+  const Y=i=>52+i*38;
+  function build(){ svg.innerHTML=''; v={rows:[]}; const g=v.g=S('g',{},svg);
+    label(g,30,24,'WHERE THE DATA IS',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'}); label(g,220,24,'LATENCY (log scale)',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'});
+    label(g,540,24,'REAL',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'}); label(g,630,24,'IF L1 TOOK 1 s',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'}); label(g,790,24,'WHAT A DBMS DOES',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'});
+    R.forEach(([n,s,col,h],i)=>{ const rg=S('g',{opacity:0},g); const y=Y(i);
+      label(rg,30,y+5,n,{size:12.5,weight:700,fill:'var(--ink)'}); box(rg,220,y-9,300,18,{rx:3,fill:'var(--sunk)',stroke:'none'}); const b=box(rg,220,y-9,0,18,{rx:3,fill:`var(--${col})`,stroke:'none'});
+      label(rg,540,y+5,nice(s),{size:12,weight:600,fill:'var(--ink)'}); const ht=label(rg,630,y+5,'',{size:12.5,weight:800,fill:`var(--${col})`}); label(rg,790,y+5,h,{size:10.5,weight:600});
+      v.rows.push({rg,b,ht,s}); });
+    v.clock=label(g,30,370,'',{size:13,weight:800,fill:'var(--ink)'}); v.br=S('g',{},g); }
+  async function reveal(c,i,d=900){ const r=v.rows[i]; await c.tw(250,u=>r.rg.setAttribute('opacity',u)); await c.tw(d,u=>{ r.b.setAttribute('width',W(r.s)*u); const t=Math.max(1e-9,r.s*u); r.ht.textContent=human(t); v.clock.textContent=`stretched clock: ${human(t)}`; }); r.ht.textContent=human(r.s); }
+  function gap(i,j,txt){ const y1=Y(i), y2=Y(j); path(v.br,`M975 ${y1} h8 V${y2} h-8`,{col:'var(--bad)',w:1.8}); label(v.br,972,(y1+y2)/2+4,txt,{anchor:'end',size:12,weight:800,fill:'var(--bad)'}); }
+  const steps=[
+    {cap:'The top of the ladder: the caches inside the CPU. An L1 hit takes about a nanosecond. To make the gaps feel real, stretch every time by a billion: an L1 hit becomes <b>one second</b>, L3 about 15 seconds.',
+     run:async c=>{ build(); formula(''); for(const i of [0,1,2]) await reveal(c,i,600); }},
+    {cap:'Main memory: about 100 ns, or <b>a minute and a half</b> of stretched time. Every page the database works on must be here first; the part of RAM where a DBMS keeps them is the <b>buffer pool</b> (atlas 02).',
+     run:async c=>{ await reveal(c,3); }},
+    {cap:'One step down, and the scale breaks: reading a page from a fast SSD takes about 100 µs, a thousand times RAM, more than <b>a day</b> of stretched time. Most of a storage engine exists to avoid this rung: caching pages, and indexes that read 3 pages instead of 3,000.',
+     run:async c=>{ await reveal(c,4,1600); gap(3,4,'× 1,000'); }},
+    {cap:'Asking another machine in the same data centre costs a few days of stretched time, and an old spinning disk needs about 10 ms to move its head: <b>four months</b>. That is why disk-era databases fought for sequential reads, and why distributed engines move the query to the data rather than the data to the query.',
+     run:async c=>{ await reveal(c,5,1000); await reveal(c,6,1400); }},
+    {cap:'Crossing the Atlantic and back: 90 ms, almost <b>three years</b> of stretched time. Each rung is 10 to 1,000 times further than the one above. Database design, from page layout to distributed protocols, is mostly about staying near the top of this ladder.',
+     run:async c=>{ await reveal(c,7,1600); gap(0,3,'× 100'); formula(String.raw`\frac{t_{\text{SSD}}}{t_{\text{RAM}}} \approx 10^{3} \qquad \frac{t_{\text{RAM}}}{t_{\text{L1}}} \approx 10^{2} \qquad \frac{t_{\text{Europe}\leftrightarrow\text{US}}}{t_{\text{L1}}} \approx 10^{8}`); }},
+  ];
+  return Stepper('lt',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   3 · PROCESSES, THREADS, MEMORY
+   ====================================================================== */
+demos.pt=(()=>{ const svg=$('#pt-svg'); let v={}; const formula=fmla('pt-f');
+  const fade=(c,el,d=300)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+  function base(){ svg.innerHTML=''; v={}; arrowDef(svg,'pta','var(--muted)'); v.g=S('g',{},svg); return v.g; }
+  function client(g,y,t){ const b=box(g,20,y,110,34,{rx:7,fill:'var(--net-soft)',stroke:'var(--net)',sw:1.4}); label(g,75,y+22,t,{anchor:'middle',size:11.5,weight:700,fill:'var(--ink)'}); return b; }
+  function proc(g,x,y,w,h,t,o={}){ const pg=S('g',{},g); box(pg,x,y,w,h,{rx:9,fill:o.fill||'var(--mem-soft)',stroke:'var(--mem)',sw:1.6}); label(pg,x+10,y+17,t,{size:10.5,weight:700,ls:'.04em',fill:'var(--mem)'}); return pg; }
+  function thr(g,x,y,t,w=96){ const tg=S('g',{},g); box(tg,x,y,w,26,{rx:6,fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.3}); label(tg,x+w/2,y+17,t,{anchor:'middle',size:11,weight:700,fill:'var(--ink)'}); return tg; }
+  function shm(g,x,y,w,h,t,lines){ const sg=S('g',{},g); box(sg,x,y,w,h,{rx:9,fill:'var(--data-soft)',stroke:'var(--data)',sw:1.6}); label(sg,x+12,y+20,t,{size:10.5,weight:700,ls:'.04em',fill:'var(--data)'}); lines.forEach((l,i)=>label(sg,x+12,y+44+i*20,l,{size:11.5,weight:600,fill:'var(--ink)'})); return sg; }
+  const steps=[
+    {cap:'What the operating system offers (F2). A <b>process</b> is a running program with its own private virtual memory: code, a heap, and a stack per thread. Other processes cannot see it. Inside, <b>threads</b> share that memory and are what the kernel schedules onto cores. A DBMS is built from these two pieces, in one of three ways.',
+     run:async c=>{ const g=base(); formula('');
+       box(g,20,14,960,362,{rx:12,fill:'none',stroke:'var(--line)',sw:1.4}); label(g,34,34,'ONE MACHINE',{size:10.5,weight:700,ls:'.05em'});
+       const k=S('g',{},g); box(k,36,326,928,36,{rx:7,fill:'var(--sunk)',stroke:'none'}); label(k,500,349,'kernel: scheduler · virtual memory · file system · network stack',{anchor:'middle',size:11.5,weight:600,fill:'var(--ink)'});
+       const A=proc(g,36,48,500,262,'PROCESS A · its own virtual address space'); await fade(c,A);
+       [['code',70],['heap · shared by all its threads',122]].forEach(([t,y])=>{ box(A,52,y,250,40,{rx:6,fill:'var(--surface)',stroke:'var(--mem)',sw:1.1}); label(A,64,y+25,t,{size:11.5,weight:600,fill:'var(--ink)'}); });
+       for(let i=0;i<3;i++){ box(A,52+i*80,190,72,40,{rx:6,fill:'var(--surface)',stroke:'var(--mem)',sw:1.1}); label(A,88+i*80,215,'stack '+(i+1),{anchor:'middle',size:11,weight:600,fill:'var(--ink)'}); }
+       for(let i=0;i<3;i++){ const t=thr(A,320,74+i*54,'thread '+(i+1),120); await fade(c,t,250); }
+       label(A,52,262,'threads share the heap; each has its own stack',{size:11});
+       const B=proc(g,560,48,404,262,'PROCESS B'); await fade(c,B); thr(B,580,74,'thread 1',120);
+       const ar=line(g,640,170,545,170,{col:'var(--bad)',w:2,arrow:'pta'}); label(g,650,176,'reads A’s memory? ✗',{size:12,weight:800,fill:'var(--bad)'}); label(g,580,226,'only through the kernel:',{size:11}); label(g,580,244,'shared memory, pipes, sockets, files',{size:11}); await fade(c,ar); }},
+    {cap:'<b>Process per connection</b> (PostgreSQL). A supervisor process, the postmaster, <b>forks</b> a new backend process for each client. Backends share data through a <b>shared memory</b> segment holding the buffer pool, the log buffers and the lock table; each also has private memory for its own sorts and hash tables. Simple and robust (one crashing backend can’t corrupt another’s stack), but each connection costs a whole process, so busy sites put a connection pooler in front.',
+     run:async c=>{ const g=base(); formula(''); const pm=proc(g,170,30,170,56,'POSTMASTER'); label(pm,255,72,'listens, forks',{anchor:'middle',size:11});
+       const S1=shm(g,700,30,280,250,'SHARED MEMORY',['shared_buffers (buffer pool)','WAL buffers','lock table','process table']);
+       const bg=S('g',{},g); box(bg,170,320,810,44,{rx:8,fill:'var(--sunk)',stroke:'none'}); label(bg,184,347,'background processes:  checkpointer · WAL writer · autovacuum · stats',{size:11.5,weight:600,fill:'var(--ink)'});
+       for(let i=0;i<3;i++){ const y=110+i*68; client(g,y,'client '+(i+1)); await chipFly(c,g,'connect',[[130,y+17],[255,86]],'var(--net)',500);
+         const b=proc(g,390,y-6,220,56,'BACKEND '+(i+1)+' · a process'); label(b,400,y+38,'private: work_mem for sorts',{size:10.5}); await fade(c,b,300);
+         line(g,255,86,390,y+22,{col:'var(--muted)',w:1.2,dash:'4 4'}); line(g,610,y+22,700,y+22,{col:'var(--data)',w:1.6}); line(g,130,y+17,390,y+17,{col:'var(--net)',w:1.4}); } }},
+    {cap:'<b>Thread per connection</b> (MySQL, SQL Server, Oracle on Windows). One server process; each client gets a <b>thread</b>. Everything lives in one address space, so the buffer pool is simply a big shared data structure, and starting a thread is cheaper than a process. The price: a bug in one thread can corrupt memory every other thread uses.',
+     run:async c=>{ const g=base(); formula(''); const P=proc(g,180,20,800,350,'mysqld · ONE PROCESS, ONE ADDRESS SPACE');
+       const bp=shm(P,600,50,360,200,'BUFFER POOL · an ordinary shared structure',['cached pages','adaptive hash index','change buffer']);
+       for(let i=0;i<4;i++){ const y=60+i*72; client(g,y,'client '+(i+1)); await chipFly(c,g,'connect',[[130,y+17],[300,y+17]],'var(--net)',450); const t=thr(P,300,y+4,'thread '+(i+1),120); await fade(c,t,200); line(P,420,y+17,600,150,{col:'var(--data)',w:1.4}); }
+       label(P,200,345,'one log buffer, one lock manager, all in the same memory',{size:11}); }},
+    {cap:'<b>A worker pool</b> (DuckDB, HyPer, Umbra, most analytical engines). Clients don’t get their own thread. Each query is cut into small <b>tasks</b> (for example morsels of about 100,000 rows) on a queue, and a fixed set of workers, one per core, takes tasks from it. A thousand clients still mean four busy threads, and one big query can use all cores (atlas 04).',
+     run:async c=>{ const g=base(); formula(''); const P=proc(g,180,20,800,350,'ENGINE · ONE PROCESS, ONE WORKER PER CORE');
+       for(let i=0;i<7;i++) client(g,30+i*48,'client '+(i+1));
+       const q=S('g',{},P); box(q,210,140,330,70,{rx:8,fill:'var(--surface)',stroke:'var(--line)',sw:1.4}); label(q,222,158,'TASK QUEUE',{size:10.5,weight:700,ls:'.04em'});
+       const T=[]; for(let i=0;i<10;i++){ T.push(box(q,222+i*31,168,26,32,{rx:4,fill:i%3?'var(--data-soft)':'var(--llm-soft)',stroke:i%3?'var(--data)':'var(--llm)',sw:1.2})); }
+       const W=[0,1,2,3].map(i=>{ const t=thr(P,640,60+i*62,'worker '+(i+1)+' · core '+(i+1),200); return t; });
+       label(P,640,330,'workers = cores; tasks are small, so',{size:11}); label(P,640,348,'a slow one never holds a core for long',{size:11});
+       for(let r=0;r<10;r++){ const b=T[r], k=r%4; b.setAttribute('opacity',.25); await chipFly(c,P,'task',[[222+r*31+13,184],[640,73+k*62]],'var(--cpu)',380); } }},
+    {cap:'Memory: the OS hands out virtual memory; the DBMS decides what to do with it. The largest share is the <b>buffer pool</b> of cached pages, where the DBMS, not the OS, chooses what to evict (atlas 02). Queries get <b>working memory</b> for sorts and hash tables, and spill to disk when they run out. PostgreSQL also leans on the OS page cache (pages may sit there twice); InnoDB bypasses it with direct I/O.',
+     run:async c=>{ const g=base(); title(g,30,26,'RAM OF A DATABASE SERVER · 64 GB');
+       const seg=[['OS, other',6,'var(--sunk)','var(--muted)'],['OS page cache',10,'var(--disk-soft)','var(--disk)'],['buffer pool',30,'var(--mem-soft)','var(--mem)'],['query working memory',13,'var(--cpu-soft)','var(--cpu)'],['log buffers',2,'var(--data-soft)','var(--data)'],['free',3,'var(--surface)','var(--line)']];
+       let x=30; const WX=940/64; for(const [n,gb,f,s] of seg){ const w=gb*WX; const sg=S('g',{},g); box(sg,x,44,w-2,58,{rx:4,fill:f,stroke:s,sw:1.6}); if(w>70) label(sg,x+8,68,n,{size:11,weight:700,fill:'var(--ink)'}); if(w>40) label(sg,x+8,90,gb+' GB',{size:11}); await fade(c,sg,250); x+=w; }
+       const notes=[['buffer pool','pages copied from disk; the DBMS picks victims and knows which may not be written yet','var(--mem)'],['working memory','per sort or hash join (PostgreSQL: work_mem); too small → spill to temporary files','var(--cpu)'],['log buffers','log records wait here briefly, then are forced to disk at commit','var(--data)'],['OS page cache','files the OS caches on its own; PostgreSQL reads through it, InnoDB skips it','var(--disk)']];
+       let y=142; for(const [n,t,col] of notes){ const ng=S('g',{},g); label(ng,30,y,n,{size:12.5,weight:800,fill:col}); label(ng,200,y,t,{size:12,weight:600,fill:'var(--ink)'}); await fade(c,ng,250); y+=34; }
+       label(g,30,y+16,'Rule of thumb: give the buffer pool most of the RAM, and leave room for the sorts and joins of concurrent queries.',{size:11.5});
+       formula(String.raw`\text{RAM} = \text{buffer pool} + \sum_{\text{running queries}} \text{working memory} + \text{log buffers} + \text{OS}`); }},
+  ];
+  return Stepper('pt',steps,()=>{ base(); formula(''); }); })();
+
+/* ======================================================================
+   4 · ARCHITECTURE MAP
+   ====================================================================== */
+demos.ar=(()=>{ const svg=$('#ar-svg'); let v={}; const formula=fmla('ar-f');
+  const C={rqp:[20,20,480,175,'RELATIONAL QUERY PROCESSOR','var(--cpu)'],tsm:[20,205,480,175,'TRANSACTIONAL STORAGE MANAGER','var(--disk)'],
+    ccm:[520,20,220,175,'CLIENT COMMUNICATIONS','var(--net)'],pm:[760,20,220,175,'PROCESS MANAGER','var(--mem)'],sh:[520,205,460,175,'SHARED COMPONENTS AND UTILITIES','var(--data)']};
+  const SUB={
+    rqp:[['parser','text → tree;\nchecks permissions','05'],['rewriter','expands views,\nsimplifies\npredicates','05'],['optimizer','cheapest plan\nfrom statistics','05'],['executor','runs the plan:\niterators,\nvectors','04']],
+    tsm:[['access methods','B+trees, hash\ntables, heap\nfiles','03'],['buffer manager','pages between\ndisk and RAM','02'],['lock manager','who may read\nor write what','11'],['log manager','write-ahead\nlog, recovery','11']],
+    ccm:[['connections','one session per client',''],['wire protocol','PostgreSQL protocol, JDBC',''],['authentication','who is this client?','']],
+    pm:[['admission control','too busy? the query waits',''],['dispatch','a process, thread or task',''],['scheduling','which work runs next','']],
+    sh:[['catalog','tables, columns,\nstatistics','05'],['memory allocator','memory contexts\nper query',''],['replication, loading','copies, bulk\nimport','10'],['administration','settings,\nmonitoring',''],['batch utilities','backup, ANALYZE,\nVACUUM','02'],['', '','']]};
+  const CEN={}, SBR={};
+  function build(){ svg.innerHTML=''; svg.setAttribute('viewBox','0 0 1000 390'); v={vb:[0,0,1000,390],grp:{}}; const g=v.g=S('g',{},svg);
+    for(const k in C){ const [x,y,w,h,t,col]=C[k]; const cg=S('g',{},g); v.grp[k]=cg; const r=box(cg,x,y,w,h,{rx:10,fill:'var(--surface)',stroke:col,sw:2}); cg.r=r; label(cg,x+10,y+16,t,{size:9.5,weight:800,ls:'.05em',fill:col});
+      const subs=SUB[k].filter(s=>s[0]); const horiz=k==='rqp'||k==='tsm', grid=k==='sh';
+      subs.forEach(([n,d,tag],i)=>{ let sx,sy,sw,sh2; if(horiz){ sw=(w-20-9*(subs.length-1))/subs.length; sh2=h-36; sx=x+10+i*(sw+9); sy=y+26; }
+        else if(grid){ sw=(w-20-16)/3; sh2=(h-36-8)/2; sx=x+10+(i%3)*(sw+8); sy=y+26+Math.floor(i/3)*(sh2+8); }
+        else { sw=w-20; sh2=(h-36-12)/3; sx=x+10; sy=y+26+i*(sh2+6); }
+        const sb=S('g',{},cg); SBR[k+':'+n]=box(sb,sx,sy,sw,sh2,{rx:6,fill:'var(--sunk)',stroke:'none'}); label(sb,sx+7,sy+14,n,{size:10,weight:800,fill:'var(--ink)'});
+        d.split('\n').forEach((l,j)=>label(sb,sx+7,sy+(horiz||grid?28:27)+j*10.5,l,{size:8.2,weight:500}));
+        if(tag){ box(sb,sx+sw-34,sy+sh2-16,30,12,{rx:6,fill:col,stroke:'none'}); label(sb,sx+sw-19,sy+sh2-7,tag,{anchor:'middle',size:7.5,weight:800,fill:'#fff'}); }
+        CEN[k+':'+n]=[sx+sw/2,sy+sh2/2]; }); }
+    v.fx=S('g',{},svg); }
+  async function zoom(c,t,d=1000){ const a=v.vb.slice(); await c.tw(d,u=>{ const b=a.map((x,i)=>lerp(x,t[i],u)); svg.setAttribute('viewBox',b.join(' ')); }); v.vb=t.slice(); }
+  const fit=k=>{ const [x,y,w,h]=C[k]; const H=Math.max(h+20,(w+20)/2.564), W=H*2.564; return [x+w/2-W/2,y+h/2-H/2,W,H]; };
+  const focus=ks=>{ for(const k in v.grp){ const on=!ks||ks.includes(k); v.grp[k].setAttribute('opacity',on?1:.25); } };
+  const steps=[
+    {cap:'The map from Hellerstein, Stonebraker and Hamilton’s <i>Architecture of a Database System</i>. Five parts, the same in PostgreSQL, SQL Server, Oracle or DuckDB. The small tags say which atlas zooms into each box. Step through to zoom in.',
+     run:async c=>{ build(); formula(''); focus(null); }},
+    {cap:'<b>Client communications</b> accept connections and speak the wire protocol; the <b>process manager</b> decides whether a new query may start now (admission control, so an overloaded server doesn’t thrash) and gives it a process, thread or task to run on (slide 3).',
+     run:async c=>{ focus(['ccm','pm']); await zoom(c,[505,7,490,191]); }},
+    {cap:'The <b>relational query processor</b> turns SQL into a running plan: parse and check permissions, rewrite (expand views, simplify predicates), optimize (choose join order and algorithms from statistics), and execute. Slide 5 follows one query through it; atlases 04 and 05 open the last two boxes.',
+     run:async c=>{ focus(['rqp']); await zoom(c,fit('rqp')); }},
+    {cap:'The <b>transactional storage manager</b> owns the data on disk. Access methods organize it (heap files, B+trees, hash indexes); the buffer manager moves pages between disk and RAM; the lock manager and the log manager give transactions isolation and durability (atlases 02, 03 and 11).',
+     run:async c=>{ focus(['tsm']); await zoom(c,fit('tsm')); }},
+    {cap:'<b>Shared components</b> everything else uses: the catalog (the database’s description of itself, kept in its own tables), memory allocators, replication and bulk loading, administration, and batch utilities such as backup, statistics collection and VACUUM.',
+     run:async c=>{ focus(['sh']); await zoom(c,fit('sh')); }},
+    {cap:'Zoom out and follow one query: in through client communications, given a worker by the process manager, through parser, rewriter, optimizer and executor; the executor calls access methods, which ask the buffer manager for pages; rows go back out the same connection.',
+     run:async c=>{ focus(null); await zoom(c,[0,0,1000,390],900);
+       const P=[[630,10],CEN['ccm:connections'],CEN['pm:dispatch'],CEN['rqp:parser'],CEN['rqp:rewriter'],CEN['rqp:optimizer'],CEN['rqp:executor'],CEN['tsm:access methods'],CEN['tsm:buffer manager'],CEN['tsm:access methods'],CEN['rqp:executor'],CEN['ccm:connections'],[630,10]];
+       const K=['ccm:connections','pm:dispatch','rqp:parser','rqp:rewriter','rqp:optimizer','rqp:executor','tsm:access methods','tsm:buffer manager','ccm:connections'];
+       const ch=chip(v.fx,'query','var(--llm)'); let prev=[630,10];
+       for(let i=0;i<K.length;i++){ const q=CEN[K[i]], last=i===K.length-1; if(last){ ch.remove(); }
+         const cc=last?chip(v.fx,'rows','var(--ok)'):ch; await c.along(last?900:520,[prev,q],(x,y)=>mv(cc,x,y)); if(last) cc.remove(); prev=q;
+         const r=SBR[K[i]]; r.setAttribute('fill',last?'var(--ok-soft)':'var(--llm-soft)'); r.setAttribute('stroke',last?'var(--ok)':'var(--llm)'); r.setAttribute('stroke-width',1.6);
+         const bx=+r.getAttribute('x')+14, by=+r.getAttribute('y')+ +r.getAttribute('height')-13; const bd=S('g',{},v.fx); S('circle',{cx:bx,cy:by,r:9,fill:last?'var(--ok)':'var(--llm)'},bd); label(bd,bx,by+3.5,last?'✓':String(i+1),{anchor:'middle',size:9.5,weight:800,fill:'#fff'}); }
+       ch.remove(); }},
+  ];
+  return Stepper('ar',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   6 · OLTP AND OLAP
+   ====================================================================== */
+demos.ol=(()=>{ const svg=$('#ol-svg'); let v={}; const formula=fmla('ol-f');
+  const COLS=['id','cust','date','status','region','product','qty','price','amount','ship','notes','ts'], NR=24, CW=44, CH=11, X0=40, Y0=62;
+  const cx=j=>X0+j*(CW+1), cy=i=>Y0+i*(CH+1);
+  function build(layout){ svg.innerHTML=''; v={heat:[]}; const g=v.g=S('g',{},svg);
+    title(g,40,22,'TABLE orders · 24 rows shown, 12 columns');
+    COLS.forEach((n,j)=>label(g,cx(j)+CW/2,52,n,{anchor:'middle',size:9.5,weight:700,fill:'var(--ink)'}));
+    for(let i=0;i<NR;i++){ v.heat.push([]); for(let j=0;j<COLS.length;j++){ box(g,cx(j),cy(i),CW,CH,{rx:1.5,fill:'var(--sunk)',stroke:'none'}); const h=box(g,cx(j),cy(i),CW,CH,{rx:1.5,fill:'var(--cpu)',stroke:'none'}); h.setAttribute('fill-opacity',0); h.n=0; v.heat[i].push(h); } }
+    v.P=S('g',{},g); if(layout==='row') for(let p=0;p<6;p++) box(v.P,X0-4,cy(p*4)-2,COLS.length*(CW+1)+6,4*(CH+1)+2,{rx:4,fill:'none',stroke:'var(--disk)',sw:1.6});
+    if(layout==='col') for(let j=0;j<COLS.length;j++) box(v.P,cx(j)-2,Y0-3,CW+4,NR*(CH+1)+4,{rx:4,fill:'none',stroke:'var(--disk)',sw:1.4});
+    v.R=S('g',{},g); v.ln=0; v.qt=label(g,40,372,'',{size:12,weight:700,fill:'var(--cpu)'}); }
+  const MAX=4; const bump=(i,j,k=1)=>{ const h=v.heat[i][j]; h.n+=k; h.setAttribute('fill-opacity',Math.min(1,h.n/MAX)); };
+  const note=(t,o={})=>{ if(t) label(v.R,640,40+v.ln*22,t,{size:12,weight:600,fill:'var(--ink)',...o}); v.ln++; };
+  const steps=[
+    {cap:'<b>OLTP</b>, online transaction processing: the shop’s day-to-day work. Look up an order, mark it shipped, insert a new one. Each query touches <b>one or a few whole rows</b>, and there are thousands per second, each expected back in milliseconds. The heat map lights each cell as queries touch it.',
+     run:async c=>{ build(); formula(''); const r=rng(8); note('OLTP WORKLOAD',{weight:800,size:11}); note('touches 1 row × all 12 columns'); note('thousands of queries per second'); note('each must answer in milliseconds'); note('reads and writes mixed',{});
+       const Q=['SELECT * FROM orders WHERE id = ?','UPDATE orders SET status = ? WHERE id = ?','INSERT INTO orders VALUES (…)'];
+       for(let q=0;q<26;q++){ const kind=q%5===4?2:q%3===1?1:0, i=kind===2?NR-1-((q/5)|0):Math.floor(r()*NR); v.qt.textContent=Q[kind];
+         for(let j=0;j<COLS.length;j++) bump(i,j,kind===1&&j!==3?.5:1.4); await c.wait(140); } v.qt.textContent=''; }},
+    {cap:'<b>OLAP</b>, online analytical processing: questions about the business. Revenue per region, average quantity per month. Each query reads <b>a few columns of every row</b>, millions or billions of them, and there are only a few per minute. Same table, completely different heat pattern.',
+     run:async c=>{ build(); note('OLAP WORKLOAD',{weight:800,size:11}); note('touches all rows × 2–3 columns'); note('a few queries per minute'); note('each may run for seconds'); note('read-only, scans and aggregates');
+       const Q=[['SELECT region, SUM(amount) … GROUP BY region',['region','amount']],['SELECT date, AVG(qty) … GROUP BY date',['date','qty']],['SELECT product, SUM(amount) WHERE date > …',['product','amount','date']]];
+       for(const [t,cols] of Q){ v.qt.textContent=t; const js=cols.map(n=>COLS.indexOf(n)); let done=0; await c.tw(1100,u=>{ const n=Math.floor(u*NR); for(;done<n;done++) js.forEach(j=>bump(done,j,1.4)); },true); for(;done<NR;done++) js.forEach(j=>bump(done,j,1.4)); await c.wait(200); } v.qt.textContent=''; }},
+    {cap:'A <b>row store</b> keeps each row’s values together, so a page (orange outline) holds a few complete rows. Perfect for OLTP: one page read returns a whole order. For OLAP it is wasteful: summing one column still reads every page, all 12 columns, so 5/6 of the bytes read are thrown away.',
+     run:async c=>{ build('row'); formula(''); note('ROW STORE · a page = a few whole rows',{weight:800,size:11}); v.qt.textContent='SELECT region, SUM(amount) … GROUP BY region';
+       for(let p=0;p<6;p++){ for(let i=p*4;i<p*4+4;i++) for(let j=0;j<COLS.length;j++) bump(i,j,j===4||j===8?4:1); await c.wait(230); }
+       note('pages read: 6 of 6'); note('bytes read: 100%'); note('bytes needed: 2 of 12 columns = 17%',{fill:'var(--bad)',weight:800}); note(''); note('PostgreSQL, MySQL, SQL Server, Oracle',{fill:'var(--muted)'}); }},
+    {cap:'A <b>column store</b> keeps each column in its own pages. The analytical query now reads only <span class="mono">region</span> and <span class="mono">amount</span>: 17% of the bytes, and less after compression, since one column’s values are similar and compress well (atlas 04). The price moves to OLTP: inserting one order now writes 12 separate places.',
+     run:async c=>{ build('col'); note('COLUMN STORE · a page = one column',{weight:800,size:11}); v.qt.textContent='SELECT region, SUM(amount) … GROUP BY region';
+       for(const j of [4,8]){ let done=0; await c.tw(700,u=>{ const n=Math.floor(u*NR); for(;done<n;done++) bump(done,j,4); },true); for(;done<NR;done++) bump(done,j,4); }
+       note('column files read: 2 of 12'); note('bytes read: 17%, less compressed',{fill:'var(--ok)',weight:800}); await c.wait(400);
+       v.qt.textContent='INSERT INTO orders VALUES (…)'; for(let j=0;j<COLS.length;j++){ bump(NR-1,j,4); await c.wait(70); } note('but one insert touches 12 files',{fill:'var(--bad)',weight:800}); note(''); note('DuckDB, ClickHouse, Snowflake, Vertica',{fill:'var(--muted)'}); }},
+    {cap:'So engines specialize, and the same company usually runs both: an OLTP database for the shop, with data copied (ETL) every hour or night into an OLAP warehouse. <b>HTAP</b> systems try to do both on fresh data, keeping a row store for writes and a column copy for analytics (HyPer, SQL Server with column-store indexes, TiDB with TiFlash).',
+     run:async c=>{ build(); v.qt.textContent=''; const t=[['','OLTP','OLAP'],['touches','few rows, all cols','all rows, few cols'],['queries','thousands / second','a few / minute'],['latency','milliseconds','seconds to minutes'],['layout','row store','column store'],['bottleneck','random I/O, locking','scan bandwidth, CPU'],['examples','PostgreSQL, MySQL','DuckDB, Snowflake']];
+       t.forEach((r,i)=>{ const o={size:i?11.5:10.5,weight:i?600:800,fill:i?'var(--ink)':'var(--muted)'}; label(v.R,612,44+i*28,r[0],{...o,fill:'var(--muted)'}); label(v.R,705,44+i*28,r[1],{...o,fill:i?'var(--ink)':'var(--mem)'}); label(v.R,860,44+i*28,r[2],{...o,fill:i?'var(--ink)':'var(--cpu)'}); });
+       for(let i=0;i<NR;i++) for(let j=0;j<COLS.length;j++){ if(i%7===2) bump(i,j,2); if(j===4||j===8) bump(i,j,2); } }},
+  ];
+  return Stepper('ol',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   7 · DATA MODELS THROUGH HISTORY
+   ====================================================================== */
+demos.dm=(()=>{ const svg=$('#dm-svg'); let v={}; const formula=fmla('dm-f');
+  const X=y=>60+(y-1960)/66*880;
+  const ERA=[[1966,'hierarchical','IMS'],[1971,'network','CODASYL'],[1974,'relational','Codd 1970 · System R'],[1990,'object, XML','came and went'],[2009,'document','MongoDB, NoSQL'],[2012,'graph','Neo4j · SQL/PGQ 2023'],[2021,'vectors','pgvector, vector DBs']];
+  const fade=(c,el,d=260)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+  function build(k){ svg.innerHTML=''; v={}; arrowDef(svg,'dma','var(--muted)'); arrowDef(svg,'dmb','var(--net)'); const g=v.g=S('g',{},svg);
+    line(g,40,40,960,40,{col:'var(--line)',w:2}); [1960,1970,1980,1990,2000,2010,2020].forEach(y=>label(g,X(y),24,String(y),{anchor:'middle',size:10}));
+    ERA.forEach(([y,n,s],i)=>{ const on=i===k; S('circle',{cx:X(y),cy:40,r:on?8:5,fill:on?'var(--cpu)':i<k?'var(--muted)':'var(--line)'},g); label(g,X(y),62+(i%2)*14,n,{anchor:'middle',size:on?11:9.5,weight:on?800:600,fill:on?'var(--cpu)':'var(--muted)'}); });
+    line(g,30,92,970,92,{col:'var(--line)',w:1}); v.W=S('g',{},g); }
+  const rec=(p,x,y,t,o={})=>{ const g=S('g',{},p); const w=o.w||t.length*7.4+18; box(g,x-w/2,y-13,w,26,{rx:6,fill:o.fill||'var(--data-soft)',stroke:o.stroke||'var(--data)',sw:1.5}); label(g,x,y+4.5,t,{anchor:'middle',size:11.5,weight:700,fill:'var(--ink)'}); g.x=x; g.y=y; return g; };
+  const L=(p,a,b,o={})=>line(p,a.x+(o.dx1||0),a.y+13*(o.up?-1:1),b.x+(o.dx2||0),b.y-13*(o.up?-1:1),{col:o.col||'var(--muted)',w:1.6,arrow:o.ar||'dma',dash:o.dash});
+  const side=(lines,x=600)=>{ const g=S('g',{},v.W); lines.forEach(([t,o],i)=>label(g,x,124+i*22,t,{size:12,weight:600,fill:'var(--ink)',...(o||{})})); return g; };
+  const steps=[
+    {cap:'<b>Hierarchical</b> (IBM’s IMS, 1966, built for the Apollo program’s parts lists). Data is a tree: a customer owns its orders, an order owns its items. Fast for the path it was built for. But a product ordered by two customers is <b>stored twice</b>, and “who bought a book?” means walking every tree, record by record (<span class="mono">GET NEXT</span>).',
+     run:async c=>{ build(0); formula(''); const W=v.W;
+       for(const [x,cu,ords] of [[150,'Alice',[['order 1','book'],['order 2','lamp']]],[420,'Bob',[['order 3','book']]]]){ const cg=S('g',{},W); const C=rec(cg,x,130,cu,{fill:'var(--mem-soft)',stroke:'var(--mem)'});
+         ords.forEach(([o,p],i)=>{ const ox=x+(ords.length>1?(i-.5)*130:0); const O=rec(cg,ox,210,o); const P=rec(cg,ox,290,p,{fill:p==='book'?'var(--bad-soft)':'var(--surface)',stroke:p==='book'?'var(--bad)':'var(--line)'}); L(cg,C,O); L(cg,O,P); }); await fade(c,cg,400); }
+       label(W,285,340,'“book” is stored twice: change its price in one place and the copies disagree',{anchor:'middle',size:11.5,weight:700,fill:'var(--bad)'});
+       await fade(c,side([['query: who bought a book?',{weight:800}],['GU  customer',{fill:'var(--muted)'}],['GN  order → item … for every customer',{fill:'var(--muted)'}],['the program walks the trees itself',{}],['and breaks if the tree changes shape',{}]]),400); }},
+    {cap:'<b>Network</b> (CODASYL, 1971). Records point at each other through named <b>sets</b>, so the book is stored once and both customers’ orders link to it. But queries are programs that follow pointers one record at a time: Bachman called the programmer a “navigator”. Change the pointer structure and every program breaks.',
+     run:async c=>{ build(1); const W=v.W; const g=S('g',{},W);
+       const A=rec(g,110,140,'Alice',{fill:'var(--mem-soft)',stroke:'var(--mem)'}), B=rec(g,400,140,'Bob',{fill:'var(--mem-soft)',stroke:'var(--mem)'});
+       const o1=rec(g,60,230,'order 1'), o2=rec(g,190,230,'order 2'), o3=rec(g,400,230,'order 3'), bk=rec(g,200,320,'book',{fill:'var(--ok-soft)',stroke:'var(--ok)'}), lp=rec(g,60,320,'lamp',{fill:'var(--surface)',stroke:'var(--line)'});
+       await fade(c,g,300); for(const [a,b] of [[A,o1],[A,o2],[B,o3]]){ await fade(c,L(W,a,b,{col:'var(--net)',ar:'dmb'}),200); }
+       for(const [a,b] of [[bk,o1],[bk,o2],[bk,o3],[lp,o2]]){ const ar=line(W,b.x,b.y+13,a.x,a.y-13,{col:'var(--muted)',w:1.4,dash:'4 3',arrow:'dma'}); await fade(c,ar,160); }
+       await fade(c,side([['query: who bought a book?',{weight:800}],['FIND book; FIND FIRST order WITHIN buys',{fill:'var(--muted)'}],['  loop: FIND OWNER WITHIN placed …',{fill:'var(--muted)'}],['no duplicates, but queries are',{}],['hand-written pointer chasing',{}]]),400); }},
+    {cap:'<b>Relational</b> (Codd, 1970). Store flat tables; relate rows by <b>values</b>, not pointers; ask with a declarative query and let the system find the path. Because programs say <b>what</b>, not <b>how</b>, the storage can change (new indexes, new layouts) without breaking them: <b>data independence</b>. System R and Ingres proved it could be fast; SQL won.',
+     run:async c=>{ build(2); const W=v.W;
+       const tbl=(x,y,name,cols,rows,hl)=>{ const g=S('g',{},W); label(g,x,y,name,{size:11,weight:800,fill:'var(--data)'}); const cw=92;
+         cols.forEach((h,j)=>{ box(g,x+j*cw,y+8,cw-2,22,{rx:3,fill:'var(--sunk)',stroke:'none'}); label(g,x+j*cw+8,y+23,h,{size:11,weight:700,fill:'var(--ink)'}); });
+         rows.forEach((r,i)=>r.forEach((t,j)=>{ box(g,x+j*cw,y+32+i*24,cw-2,22,{rx:3,fill:hl&&hl(r)?'var(--ok-soft)':'var(--surface)',stroke:'var(--line)',sw:1}); label(g,x+j*cw+8,y+47+i*24,t,{size:11,weight:600,fill:'var(--ink)'}); })); return g; };
+       await fade(c,tbl(40,118,'customers',['id','name'],[['1','Alice'],['2','Bob']]),300);
+       await fade(c,tbl(250,118,'orders',['id','cust','product'],[['1','1','book'],['2','1','lamp'],['3','2','book']],r=>r[2]==='book'),300);
+       await fade(c,side([['query: who bought a book?',{weight:800}],["SELECT DISTINCT c.name",{fill:'var(--cpu)'}],["FROM customers c JOIN orders o",{fill:'var(--cpu)'}],["  ON o.cust = c.id",{fill:'var(--cpu)'}],["WHERE o.product = 'book'",{fill:'var(--cpu)'}],['the optimizer picks the path',{}]],590),400); await fade(c,label(W,40,262,'result → Alice, Bob: rows matched by equal values (o.cust = c.id), no pointers',{size:12,weight:700,fill:'var(--ok)'}),300); }},
+    {cap:'<b>Documents</b> (MongoDB and the NoSQL wave, about 2009). Store each customer as one JSON document with its orders nested inside: one read fetches everything the app needs. It is the hierarchical model again, with the same weaknesses: duplicated data, and awkward queries across documents. Document stores later added joins and schemas; relational systems added JSON columns (PostgreSQL <span class="mono">jsonb</span>, SQL:2016).',
+     run:async c=>{ build(4); const W=v.W;
+       const doc=(x,lines)=>{ const g=S('g',{},W); box(g,x,108,285,30+lines.length*19,{rx:8,fill:'var(--sunk)',stroke:'var(--line)',sw:1.2}); lines.forEach((l,i)=>label(g,x+14,130+i*19,l,{size:11.5,weight:600,fill:l.includes('book')?'var(--bad)':'var(--ink)'})); return g; };
+       await fade(c,doc(30,['{ "name": "Alice",','  "orders": [','    { "id": 1, "product": "book" },','    { "id": 2, "product": "lamp" }','  ] }']),300);
+       await fade(c,doc(335,['{ "name": "Bob",','  "orders": [','    { "id": 3, "product": "book" }','  ] }']),300);
+       await fade(c,side([['great for “load this customer”',{weight:800,fill:'var(--ok)'}],['awkward for “who bought a book?”',{weight:800,fill:'var(--bad)'}],['product data copied into every order',{}],['→ the IMS problems, in JSON',{}]],650),400); }},
+    {cap:'<b>Graphs</b>. When the question is about connections (friends of friends, fraud rings, paths), store nodes and edges and query patterns of edges. Graph databases such as Neo4j did this outside SQL; since SQL:2023, <b>SQL/PGQ</b> lets you query tables as a property graph with the same pattern syntax. Atlases 06 and 07 go deep.',
+     run:async c=>{ build(5); const W=v.W; const g=S('g',{},W);
+       const node=(x,y,t,col)=>{ const ng=S('g',{},g); S('circle',{cx:x,cy:y,r:30,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,'stroke-width':2},ng); label(ng,x,y+4,t,{anchor:'middle',size:11.5,weight:700,fill:'var(--ink)'}); return {x,y}; };
+       const A=node(100,150,'Alice','mem'), B=node(260,345,'Bob','mem'), K=node(420,240,'book','data'), Lm=node(420,130,'lamp','data'), Cn=node(100,320,'Carol','mem');
+       const edge=(a,b,t,col)=>{ const d=Math.hypot(b.x-a.x,b.y-a.y), k=32/d; line(W,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,b.x-(b.x-a.x)*k,b.y-(b.y-a.y)*k,{col:col||'var(--muted)',w:1.8,arrow:'dma'}); label(W,(a.x+b.x)/2,(a.y+b.y)/2-6,t,{anchor:'middle',size:9.5,weight:700,fill:col||'var(--muted)'}); };
+       await fade(c,g,300); edge(A,K,'BOUGHT','var(--ok)'); edge(A,Lm,'BOUGHT'); edge(B,K,'BOUGHT','var(--ok)'); edge(A,Cn,'KNOWS'); edge(Cn,K,'REVIEWED');
+       await fade(c,side([['query: who bought a book?',{weight:800}],['MATCH (c)-[:BOUGHT]->(p)',{fill:'var(--cpu)'}],["WHERE p.name = 'book'",{fill:'var(--cpu)'}],['',{}],['SQL/PGQ: the same pattern inside',{}],['SELECT … FROM GRAPH_TABLE (…)',{fill:'var(--muted)'}]],560),400); }},
+    {cap:'<b>Vectors</b>. A language model turns text or images into lists of numbers (<b>embeddings</b>) where similar things are close. The query is “find the items nearest to this one”, served by approximate nearest-neighbour indexes. Dedicated vector databases appeared around 2020; within a few years PostgreSQL (pgvector) and most engines added vector columns and indexes. The 2024 paper’s verdict: the relational model absorbs each new idea.',
+     run:async c=>{ build(6); const W=v.W; const g=S('g',{},W);
+       box(g,40,104,420,270,{rx:8,fill:'var(--sunk)',stroke:'none'}); label(g,52,122,'embedding space (2 of the many dimensions)',{size:10.5});
+       const P=[['book',150,210],['novel',190,250],['diary',120,280],['lamp',360,170],['light bulb',360,225],['sofa',330,320]];
+       const q=[165,240]; for(const [t,x,y] of P){ S('circle',{cx:x,cy:y,r:6,fill:x<250?'var(--ok)':'var(--data)'},g); label(g,x+10,y+4,t,{size:11,weight:700,fill:'var(--ink)'}); }
+       await fade(c,g,300); const Q=S('g',{},W); S('circle',{cx:q[0],cy:q[1],r:7,fill:'var(--llm)'},Q); label(Q,q[0],q[1]+78,'“something like a book”',{anchor:'middle',size:11,weight:800,fill:'var(--llm)'});
+       S('circle',{cx:q[0],cy:q[1],r:58,fill:'none',stroke:'var(--llm)','stroke-width':1.6,'stroke-dasharray':'5 4'},Q); await fade(c,Q,400);
+       await fade(c,side([['nearest neighbours: book, novel, diary',{weight:800}],["SELECT name FROM products",{fill:'var(--cpu)'}],["ORDER BY embedding <-> :q LIMIT 3",{fill:'var(--cpu)'}],['',{}],['SQL keeps absorbing: JSON (2016),',{}],['graphs (2023), vectors (extensions)',{}]],500),400);
+       formula(String.raw`\text{relational model} + \text{SQL} \;\supseteq\; \text{the good ideas of each new model}`); }},
+  ];
+  return Stepper('dm',steps,()=>{ build(0); formula(''); }); })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>

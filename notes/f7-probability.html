@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F7 · Probability and estimation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<!-- ================= title ================= -->
+<section class="slide" data-title="F7 · Probability and estimation">
+<div class="in chapter">
+  <div class="eyebrow"><b>Foundations F7</b> · the cornerstone track · week 7</div>
+  <h1>Probability and<br>estimation</h1>
+  <p class="lede">A database guesses all the time. The optimizer guesses how many rows a filter keeps, a hash table bets that keys spread out, a distributed query bets that no server is slow, and a model cascade bets that its cheap model is right often enough. This atlas gives you the few ideas behind all those guesses, and shows where each one goes wrong: averages, independence, sampling error, skew, collisions, tails, and the precision–recall trade-off.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Averages and guesses</h3><p>Random variables, expectation and variance; independence and the selectivity estimates built on it; histograms and samples, and how fast their error shrinks.</p></div>
+    <div class="card"><h3>2 · When luck is uneven</h3><p>Zipf skew: a few keys get most of the traffic; the birthday bound: hash collisions come far sooner than you expect.</p></div>
+    <div class="card"><h3>3 · Promises about outcomes</h3><p>Tail latency and fan-out; precision, recall and accuracy, and what a model cascade can guarantee.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--cpu)"></i>observed, measured</span>
+    <span><i style="background:var(--data)"></i>rows, the population</span>
+    <span><i style="background:var(--mem)"></i>first predicate, single server</span>
+    <span><i style="background:var(--llm)"></i>second predicate, the expensive model</span>
+    <span><i style="background:var(--ok)"></i>correct, true value</span>
+    <span><i style="background:var(--bad)"></i>error, collision, slow</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Lehman, Leighton and Meyer, <i>Mathematics for Computer Science</i> (MIT 6.042), chapters 17–20; Selinger et al., <i>Access Path Selection in a Relational DBMS</i> (1979); Ioannidis, <i>The History of Histograms</i> (2003); Leis et al., <i>How Good Are Query Optimizers, Really?</i> (2015); Gray et al., <i>Quickly Generating Billion-Record Synthetic Databases</i> (1994, Zipf data); Dean and Barroso, <i>The Tail at Scale</i> (2013).</p>
+</div>
+</section>
+
+<!-- ================= 1 expectation ================= -->
+<section class="slide" data-title="1 · Expectation and variance" data-demo="ev">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 1 Averages and guesses</b> · random variables</div>
+  <h2>One roll is unpredictable. The average of many is not</h2>
+  <div class="panel">
+    <svg id="ev-svg" viewBox="0 0 1000 390" role="img" aria-label="Distribution of a die roll, observed frequencies, and the running mean converging to 3.5"></svg>
+    <div class="formula" id="ev-f" hidden></div>
+    <p class="cap" id="ev-cap"></p>
+    <div class="ctrls"><button class="btn" id="ev-prev">← Previous</button><button class="btn" id="ev-next">Next →</button><button class="btn" id="ev-auto">▶ Auto</button><button class="btn" id="ev-re">↺ Replay step</button><span class="cnt" id="ev-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>A <b>random variable</b> is a number decided by chance; its <b>distribution</b> gives each value’s probability.</li><li><b>Expectation</b> = long-run average; <b>variance</b> = typical squared distance from it.</li><li><b>Law of large numbers</b>: the average settles, with error <span data-tex='\sigma/\sqrt{n}'></span>.</li><li>Expectations <b>always add</b>; variances add only for <b>independent</b> variables.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 2 independence ================= -->
+<section class="slide" data-title="2 · Independence and selectivity" data-demo="co">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 1 Averages and guesses</b> · why optimizers multiply</div>
+  <h2>Multiplying selectivities works only if the columns are independent</h2>
+  <div class="panel">
+    <svg id="co-svg" viewBox="0 0 1000 390" role="img" aria-label="A table of 100 cars as a grid; two predicates highlighted; the estimated and actual number of matching rows"></svg>
+    <div class="formula" id="co-f" hidden></div>
+    <p class="cap" id="co-cap"></p>
+    <div class="ctrls"><button class="btn" id="co-prev">← Previous</button><button class="btn" id="co-next">Next →</button><button class="btn" id="co-auto">▶ Auto</button><button class="btn" id="co-re">↺ Replay step</button><span class="cnt" id="co-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Selectivity</b> = fraction of rows a predicate keeps; the optimizer needs it before running.</li><li>Statistics are <b>per column</b>, so it <b>multiplies</b>: <span data-tex='P(A)\cdot P(B)'></span>.</li><li>That assumes <b>independence</b>. <b>Correlated</b> columns (make, model) give huge <b>underestimates</b>.</li><li>Bad estimates mean bad plans. Fixes: <b>multi-column statistics</b>, <b>sampling</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 3 histograms and sampling ================= -->
+<section class="slide" data-title="3 · Histograms and sampling" data-demo="hs">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 1 Averages and guesses</b> · estimating from a summary</div>
+  <h2>A sample four times bigger is only twice as precise</h2>
+  <div class="panel">
+    <svg id="hs-svg" viewBox="0 0 1000 390" role="img" aria-label="A histogram estimating a range predicate, then repeated samples of 25 and 400 rows and the spread of their estimates"></svg>
+    <div class="formula" id="hs-f" hidden></div>
+    <p class="cap" id="hs-cap"></p>
+    <div class="ctrls"><button class="btn" id="hs-prev">← Previous</button><button class="btn" id="hs-next">Next →</button><button class="btn" id="hs-auto">▶ Auto</button><button class="btn" id="hs-re">↺ Replay step</button><span class="cnt" id="hs-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>A <b>histogram</b> sums full buckets and assumes <b>uniform</b> values inside a partial one.</li><li><b>Equi-depth</b> buckets (equal counts) keep that error small.</li><li>A <b>sample</b> estimates a fraction with <b>standard error</b> <span data-tex='\sqrt{p(1-p)/n}'></span>.</li><li><b>4× the sample → 2× the precision</b>, whatever the table size.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 4 Zipf ================= -->
+<section class="slide" data-title="4 · Skew and Zipf" data-demo="zf">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 2 When luck is uneven</b> · a few keys, most of the traffic</div>
+  <h2>Real data is skewed: a few keys get most of the traffic</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:330px"><label>skew s <output id="zf-sv">1.0</output></label><input type="range" id="zf-s" min="0" max="15" value="10"></div>
+    <div class="ctl" style="max-width:330px"><label>partitions <output id="zf-pv">8</output></label><input type="range" id="zf-p" min="2" max="32" value="8"></div>
+  </div>
+  <div class="panel">
+    <svg id="zf-svg" viewBox="0 0 1000 330" role="img" aria-label="Share of requests per key rank under a Zipf distribution, and the load on each hash partition"></svg>
+    <p class="cap" id="zf-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>Zipf’s law</h3><div class="formula" data-tex="P(k) = \frac{k^{-s}}{\sum_{i=1}^{N} i^{-s}} \qquad s = 0:\ \text{uniform} \qquad s \approx 1:\ \text{typical}"></div><p style="font-size:13.5px;color:var(--muted)">Rank the keys by popularity; the <span data-tex="k"></span>-th gets a share proportional to <span data-tex="k^{-s}"></span>. Benchmarks such as YCSB use Zipf keys with <span data-tex="s \approx 0.99"></span>.</p></div>
+    <div class="panel"><h3>Where skew hurts</h3><p style="font-size:13.5px;color:var(--muted);margin-top:0">Hash partitioning spreads <b>keys</b> evenly, not <b>work</b>: the partition holding the hot key becomes the straggler. Join and group-by on a skewed key overload one thread; the independence and uniformity assumptions of slide 2 break; and caches work well <b>because</b> of skew (F3).</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Zipf</b>: the k-th most popular key gets a share proportional to <span data-tex='k^{-s}'></span>.</li><li>With <span data-tex='s = 1'></span> over 1,000 keys, the <b>top 10</b> get about <b>39%</b> of the requests.</li><li>Hashing spreads <b>keys</b> evenly, not <b>work</b>: the hot key’s partition is the <b>straggler</b>.</li><li>Skew breaks <b>uniformity</b> assumptions, and makes <b>caches</b> work.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 5 birthday ================= -->
+<section class="slide" data-title="5 · The birthday bound" data-demo="bd">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 2 When luck is uneven</b> · hashing math</div>
+  <h2>With 100 slots, the first collision comes after about 12 keys, not 50</h2>
+  <div class="panel">
+    <svg id="bd-svg" viewBox="0 0 1000 390" role="img" aria-label="Keys hashed into 100 slots until two collide; the distribution of when the first collision happens; what it means for real hash sizes"></svg>
+    <div class="formula" id="bd-f" hidden></div>
+    <p class="cap" id="bd-cap"></p>
+    <div class="ctrls"><button class="btn" id="bd-prev">← Previous</button><button class="btn" id="bd-next">Next →</button><button class="btn" id="bd-auto">▶ Auto</button><button class="btn" id="bd-re">↺ Replay step</button><span class="cnt" id="bd-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Birthday bound</b>: collisions come after about <span data-tex='\sqrt{N}'></span> items, not N/2.</li><li>Because k items make <span data-tex='k(k-1)/2'></span> <b>pairs</b>; risk grows with <span data-tex='k^2'></span>.</li><li>50% chance at about <span data-tex='1.18\sqrt{N}'></span>: 23 people, 77,000 keys for 32 bits.</li><li>Hash tables must <b>handle collisions</b>; ids and fingerprints need <b>64+ bits</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 6 tail latency ================= -->
+<section class="slide" data-title="6 · Tail latency and fan-out" data-demo="tl">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 3 Promises about outcomes</b> · p50, p99 and the slowest of many</div>
+  <h2>Ask 100 servers and you wait for the slowest one</h2>
+  <div class="panel">
+    <svg id="tl-svg" viewBox="0 0 1000 390" role="img" aria-label="Latency histogram of one server with percentiles, then of queries that fan out to 100 servers, then with hedged requests"></svg>
+    <div class="formula" id="tl-f" hidden></div>
+    <p class="cap" id="tl-cap"></p>
+    <div class="ctrls"><button class="btn" id="tl-prev">← Previous</button><button class="btn" id="tl-next">Next →</button><button class="btn" id="tl-auto">▶ Auto</button><button class="btn" id="tl-re">↺ Replay step</button><span class="cnt" id="tl-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Report <b>percentiles</b>, not the mean: <b>p50</b> is typical, <b>p99</b> is the tail.</li><li>A <b>fan-out</b> query waits for its <b>slowest</b> server.</li><li><span data-tex='1 - 0.99^{100} \approx 63\%'></span>: one server’s p99 becomes the query’s <b>typical</b> latency.</li><li><b>Hedged requests</b>, small <b>morsels</b>, short queues cut the tail.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 7 precision recall ================= -->
+<section class="slide" data-title="7 · Precision, recall and cascades" data-demo="pr">
+<div class="in">
+  <div class="eyebrow"><b>F7 · 3 Promises about outcomes</b> · a threshold on a model’s score</div>
+  <h2>Move the threshold: precision goes up, recall goes down</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:330px"><label>threshold t <output id="pr-tv">0.50</output></label><input type="range" id="pr-t" min="5" max="95" value="50"></div>
+    <div class="ctl" style="max-width:330px"><label>unsure band sent to the big model <output id="pr-wv">0.00</output></label><input type="range" id="pr-w" min="0" max="50" value="0"></div>
+  </div>
+  <div class="panel">
+    <svg id="pr-svg" viewBox="0 0 1000 340" role="img" aria-label="Scores of positive and negative items, a threshold, the confusion matrix, and precision, recall, accuracy and cost"></svg>
+    <p class="cap" id="pr-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>The three numbers</h3><div class="formula" data-tex="\text{precision} = \frac{TP}{TP + FP} \quad \text{recall} = \frac{TP}{TP + FN} \quad \text{accuracy} = \frac{TP + TN}{n}"></div><p style="font-size:13.5px;color:var(--muted)">Precision: of what I returned, how much is right. Recall: of what is right, how much I returned. Accuracy hides both when positives are rare.</p></div>
+    <div class="panel"><h3>Model cascades</h3><p style="font-size:13.5px;color:var(--muted);margin-top:0">A cheap model scores every row; only rows it is unsure about go to the expensive model. A cascade promises a target such as “precision ≥ 0.9 with 95% confidence” and picks its thresholds on a labelled <b>sample</b>, so the promise is itself a sampling estimate (slide 3).</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Precision</b>: of what I returned, how much is right. <b>Recall</b>: of what is right, how much I returned.</li><li>Raise the <b>threshold</b> → precision up, recall down.</li><li><b>Accuracy</b> misleads when positives are <b>rare</b>.</li><li>A <b>cascade</b> sends the <b>unsure band</b> to the expensive model; its target is tuned on a <b>sample</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= summary ================= -->
+<section class="slide" data-title="Where probability lives in a database">
+<div class="in">
+  <div class="eyebrow"><b>F7 · summary</b> · every estimate in an engine is one of these</div>
+  <h2>A database runs on educated guesses</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Cardinality estimation</h3><p>The optimizer (atlas 05) multiplies per-column selectivities from <b>histograms</b> and most-common-value lists, assuming <b>independence</b> and uniformity. Errors compound through joins and are the main cause of bad plans.</p></div>
+    <div class="card"><h3>Sampling</h3><p><b>Approximate query processing</b> and <span class="mono">TABLESAMPLE</span> answer from a sample with error bars that shrink like <span data-tex="1/\sqrt{n}"></span>. Optimizers also sample to estimate correlated predicates.</p></div>
+    <div class="card"><h3>Skew</h3><p>Hot keys overload one partition, one hash bucket, one join thread. Engines detect heavy hitters and split them; caches and buffer pools profit from them.</p></div>
+    <div class="card"><h3>Hashing</h3><p>The birthday bound sizes hash fingerprints, chooses 64-bit hashes for distinct counts (<b>HyperLogLog</b>) and explains why every hash table must handle collisions.</p></div>
+    <div class="card"><h3>Tails</h3><p>A distributed query (atlas 10) waits for its slowest worker. Engines hedge, split work into small <b>morsels</b> and rebalance, so one slow node does not set the latency.</p></div>
+    <div class="card"><h3>Model cascades</h3><p>LLM operators in a query (atlas 09) use cheap proxies and thresholds tuned on a labelled sample to meet a <b>precision or recall target</b> at a fraction of the cost.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ================= recall ================= -->
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>F7 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>What are the expectation and variance of one fair die, and of the sum of two?</summary><p><span data-tex="E[X] = 3.5"></span>, <span data-tex="\mathrm{Var}(X) = 35/12 \approx 2.92"></span>. For the sum, expectations always add (7); variances add because the dice are independent (<span data-tex="\approx 5.83"></span>).</p></details>
+    <details><summary>Why does the average of many rolls settle down, and how fast?</summary><p>The law of large numbers. The spread of the average is <span data-tex="\sigma/\sqrt{n}"></span>: 100 times more rolls make it 10 times tighter.</p></details>
+    <details><summary>An optimizer estimates <span class="mono">make = 'Honda' AND model = 'Civic'</span> by multiplying 0.10 and 0.08. What goes wrong?</summary><p>Every Civic is a Honda, so the true selectivity is 0.08, not 0.008: a 10× underestimate. Multiplying assumes <b>independence</b>. Fixes: multi-column statistics, sampling.</p></details>
+    <details><summary>How does a histogram estimate a range predicate that ends inside a bucket?</summary><p>It adds the full buckets and assumes values are spread <b>uniformly</b> inside the partial one, taking the matching fraction of its count. Equi-depth buckets keep that error bounded.</p></details>
+    <details><summary>A sample of 100 rows gives an error of about 5 points. How many rows for 2.5 points?</summary><p>400. The standard error is <span data-tex="\sqrt{p(1-p)/n}"></span>, so halving it needs four times the sample, whatever the table size.</p></details>
+    <details><summary>Under Zipf with <span data-tex="s = 1"></span> over 1,000 keys, roughly what share goes to the top 10 keys?</summary><p>About 39%; the most popular key alone gets about 13%. Hash partitioning then gives one partition far more than its fair share.</p></details>
+    <details><summary>About how many items can you hash into <span data-tex="N"></span> slots before a collision becomes likely? What does that mean for 32-bit hashes?</summary><p>About <span data-tex="1.18\sqrt{N}"></span> for a 50% chance. For <span data-tex="N = 2^{32}"></span> that is only about 77,000 items, so 32-bit hashes cannot serve as unique ids.</p></details>
+    <details><summary>Each server is slow 1% of the time. A query asks 100 servers. How often is the query slow?</summary><p><span data-tex="1 - 0.99^{100} \approx 63\%"></span>. Fan-out turns a single server’s p99 into the query’s typical latency. Hedged requests cut the tail.</p></details>
+    <details><summary>Raising a classifier’s threshold usually does what to precision and recall? What does a cascade add?</summary><p>Precision rises and recall falls. A cascade sends the uncertain middle band to an expensive model: better precision and recall, paid for by the share of rows escalated.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers for F7 */
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none'},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+/* seeded randomness, so every replay shows the same rolls and samples */
+function rng(seed){ let a=seed>>>0; return ()=>{ a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function gauss(r){ let u=0; while(!u) u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
+const pctl=(sorted,q)=>sorted[Math.min(sorted.length-1,Math.floor(q*sorted.length))];
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chipFly(c,layer,text,pts,col,d=650){ const g=S('g',{},layer); const w=text.length*7.4+18; box(g,-w/2,-13,w,26,{rx:13,fill:col,stroke:'none'}); label(g,0,5,text,{anchor:'middle',fill:'#fff',weight:600,size:11.5});
+  return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+
+/* ======================================================================
+   1 · EXPECTATION AND VARIANCE
+   ====================================================================== */
+demos.ev=(()=>{ const svg=$('#ev-svg'); let v={}; const formula=fmla('ev-f');
+  const N=2000, r1=rng(7), r2=rng(11);
+  const ONE=Array.from({length:N},()=>1+Math.floor(r1()*6));
+  const TWO=Array.from({length:N},()=>2+Math.floor(r2()*6)+Math.floor(r2()*6));
+  const MODE={one:{vals:[1,2,3,4,5,6],P:x=>1/6,E:3.5,V:35/12,rolls:ONE,lo:1,hi:6,name:'X = ONE DIE'},
+    two:{vals:[2,3,4,5,6,7,8,9,10,11,12],P:x=>(6-Math.abs(x-7))/36,E:7,V:35/6,rolls:TWO,lo:2,hi:12,name:'X + Y = TWO DICE'}};
+  const BX0=50,BW=400,BY=290,BH=600, CX0=570,CW=390,CY0=50,CH=240;
+  const XN=n=>CX0+Math.log10(n)/Math.log10(N)*CW;
+  function build(mode){ svg.innerHTML=''; const m=MODE[mode]; v={m,n:0,cnt:{},sum:0,means:[]}; m.vals.forEach(x=>v.cnt[x]=0); const g=v.g=S('g',{},svg);
+    title(g,30,22,'DISTRIBUTION · '+m.name); v.rollT=label(g,460,22,'',{anchor:'end',size:13,weight:800,fill:'var(--cpu)'});
+    const k=m.vals.length, band=BW/k, bw=band*.68; v.bars=[];
+    m.vals.forEach((x,i)=>{ const cx=BX0+band*i+band/2, th=m.P(x)*BH;
+      const ob=box(g,cx-bw/2,BY,bw,0,{rx:2,fill:'var(--cpu)',stroke:'none'}); ob.setAttribute('opacity',.85);
+      const tb=box(g,cx-bw/2,BY-th,bw,th,{rx:2,fill:'none',stroke:'var(--ink)',sw:1.6}); tb.setAttribute('stroke-dasharray','4 3');
+      label(g,cx,BY+18,String(x),{anchor:'middle',size:12,weight:700,fill:'var(--ink)'}); v.bars.push({x,ob}); });
+    line(g,BX0,BY,BX0+BW,BY,{col:'var(--line)',w:1.5});
+    label(g,BX0,BY+42,'dashed: probability P(X = x)    filled: share of rolls so far',{size:10.5});
+    v.st=label(g,BX0,BY+68,'',{size:12.5,weight:700,fill:'var(--ink)'});
+    title(g,CX0,22,'RUNNING MEAN AFTER n ROLLS');
+    const Y=v.Y=y=>CY0+CH-(y-m.lo)/(m.hi-m.lo)*CH;
+    path(g,`M${CX0} ${CY0} V${CY0+CH} H${CX0+CW}`,{col:'var(--line)',w:1.5});
+    for(let y=m.lo;y<=m.hi;y+=(mode==='one'?1:2)) label(g,CX0-8,Y(y)+4,String(y),{anchor:'end',size:10});
+    [1,10,100,1000,2000].forEach(n=>label(g,XN(n),CY0+CH+16,num(n),{anchor:'middle',size:10})); label(g,CX0+CW,CY0+CH+34,'n, log scale',{anchor:'end',size:10.5});
+    const sd=Math.sqrt(m.V), ns=[]; for(let n=1;n<N;n=Math.ceil(n*1.08)) ns.push(n); ns.push(N);
+    const up=ns.map(n=>`${XN(n).toFixed(1)} ${Y(Math.min(m.hi,m.E+2*sd/Math.sqrt(n))).toFixed(1)}`), dn=ns.map(n=>`${XN(n).toFixed(1)} ${Y(Math.max(m.lo,m.E-2*sd/Math.sqrt(n))).toFixed(1)}`).reverse();
+    v.fun=S('g',{},g); path(v.fun,'M'+up.join(' L')+' L'+dn.join(' L')+'Z',{col:'none',fill:'var(--ok-soft)',w:0});
+    label(v.fun,XN(40),Y(m.E+2*sd/Math.sqrt(40))-8,'E ± 2σ/√n',{size:10.5,weight:700,fill:'var(--ok)'}); vis(v.fun,false);
+    path(g,`M${CX0} ${Y(m.E)} H${CX0+CW}`,{col:'var(--ok)',w:1.5,dash:'6 4'}); label(g,CX0+8,Y(m.E)+16,'E = '+m.E,{anchor:'start',size:11,weight:700,fill:'var(--ok)'});
+    v.mp=path(g,'',{col:'var(--cpu)',w:2.2}); v.dot=S('circle',{r:4.5,fill:'var(--cpu)',opacity:0},g);
+    v.mt=label(g,CX0+CW,CY0+CH+60,'',{anchor:'end',size:12.5,weight:700,fill:'var(--ink)'}); }
+  function to(n){ const m=v.m; while(v.n<n){ const x=m.rolls[v.n]; v.cnt[x]++; v.sum+=x; v.n++; v.means.push(v.sum/v.n); } render(); }
+  function render(){ const m=v.m, n=v.n;
+    v.bars.forEach(b=>{ const h=n?v.cnt[b.x]/n*BH:0; b.ob.setAttribute('y',BY-h); b.ob.setAttribute('height',h); });
+    if(!n) return;
+    let d=''; const step=Math.max(1,Math.ceil(n/500)); for(let i=1;i<=n;i+=(i<200?1:step)) d+=(d?'L':'M')+XN(i).toFixed(1)+' '+v.Y(v.means[i-1]).toFixed(1);
+    d+='L'+XN(n).toFixed(1)+' '+v.Y(v.means[n-1]).toFixed(1); v.mp.setAttribute('d',d);
+    v.dot.setAttribute('cx',XN(n)); v.dot.setAttribute('cy',v.Y(v.means[n-1])); v.dot.setAttribute('opacity',1);
+    const mean=v.sum/n; let s2=0; m.vals.forEach(x=>s2+=v.cnt[x]*(x-mean)**2);
+    v.st.textContent=`n = ${num(n)}    mean = ${mean.toFixed(2)}    variance = ${(n>1?s2/(n-1):0).toFixed(2)}`;
+    v.mt.textContent=`after ${num(n)} rolls the mean is ${mean.toFixed(3)}`;
+    v.rollT.textContent=n<=20?`roll ${n}: ${m.rolls[n-1]}`:''; }
+  const steps=[
+    {cap:'A <b>random variable</b> is a number decided by chance, like the face of a die. Its <b>distribution</b> says how likely each value is: here each face has probability 1/6 (dashed bars). Two numbers summarize it: the <b>expectation</b> (the long-run average) and the <b>variance</b> (how far values typically land from it).',
+     run:async c=>{ build('one'); formula(String.raw`E[X] = \sum_x x \cdot P(X{=}x) = \frac{1+2+\dots+6}{6} = 3.5 \qquad \mathrm{Var}(X) = E\big[(X - E[X])^2\big] = \frac{35}{12} \approx 2.92`); }},
+    {cap:'Roll 20 times. The share of each face (filled bars) is lumpy and the running mean on the right jumps around: a few rolls tell you little. This is a query optimizer looking at a tiny sample, or a benchmark run only once.',
+     run:async c=>{ formula(''); for(let i=1;i<=20;i++){ to(i); await c.wait(240); } }},
+    {cap:'Keep rolling to 2,000. The bars flatten to 1/6 and the mean settles on 3.5: the <b>law of large numbers</b>. The green funnel is how far the mean usually strays, <span class="mono">2σ/√n</span>: it narrows with the <b>square root</b> of n, so 100 times more rolls make it only 10 times tighter. Slide 3 uses exactly this.',
+     run:async c=>{ vis(v.fun,true); await c.tw(2600,u=>to(Math.max(20,Math.round(20*Math.pow(100,u)))),true);
+       formula(String.raw`\bar X_n = \frac{1}{n}\sum_{i=1}^{n} X_i \;\longrightarrow\; E[X] \qquad\text{with typical error}\quad \frac{\sigma}{\sqrt{n}},\;\; \sigma = \sqrt{\mathrm{Var}(X)}`); }},
+    {cap:'Add two dice. Expectations <b>always add</b>: 3.5 + 3.5 = 7. Variances add <b>when the dice are independent</b>: 2.92 + 2.92 = 5.83. The sum is no longer flat: 7 can be made 6 ways, 2 only one way. Sums of many independent pieces drift toward the bell curve, which is why averages are so predictable.',
+     run:async c=>{ build('two'); vis(v.fun,true); formula(String.raw`E[X+Y] = E[X] + E[Y] = 7 \qquad \mathrm{Var}(X+Y) = \mathrm{Var}(X) + \mathrm{Var}(Y) \approx 5.83 \;\;\text{(independent)}`);
+       await c.tw(2600,u=>to(Math.max(1,Math.round(Math.pow(N,u)))),true); }},
+  ];
+  return Stepper('ev',steps,()=>{ build('one'); formula(''); }); })();
+
+/* ======================================================================
+   2 · INDEPENDENCE AND SELECTIVITY
+   ====================================================================== */
+demos.co=(()=>{ const svg=$('#co-svg'); let v={}; const formula=fmla('co-f');
+  const r=rng(3), pos=[...Array(100).keys()]; for(let i=99;i>0;i--){ const j=Math.floor(r()*(i+1)); [pos[i],pos[j]]=[pos[j],pos[i]]; }
+  const rows=Array.from({length:100},()=>({make:'',civic:false,red:false})); let q=0;
+  [['Honda',10],['Toyota',25],['Ford',25],['Kia',20],['BMW',20]].forEach(([m,c])=>{ for(let i=0;i<c;i++) rows[pos[q++]].make=m; });
+  pos.slice(0,8).forEach(p=>rows[p].civic=true);
+  [pos[1],pos[4],pos[9]].forEach(p=>rows[p].red=true); for(let i=0;i<27;i++) rows[pos[10+i*3]].red=true;
+  const isA=i=>rows[i].make==='Honda', isB=(i,b)=>b==='red'?rows[i].red:b==='civic'?rows[i].civic:false;
+  const CW=40,CH=31, X0=30,Y0=36, cx=i=>X0+(i%10)*(CW+2), cy=i=>Y0+Math.floor(i/10)*(CH+2);
+  function build(){ svg.innerHTML=''; v={cells:[]}; const g=v.g=S('g',{},svg);
+    title(g,30,22,'TABLE cars · 100 rows, one cell per row');
+    for(let i=0;i<100;i++){ const rr=box(g,cx(i),cy(i),CW,CH,{rx:4,fill:'var(--surface)',stroke:'var(--line)',sw:1.2}); const t=label(g,cx(i)+CW/2,cy(i)+19,rows[i].make,{anchor:'middle',size:8.5,weight:600}); v.cells.push({rr,t,a:false,b:false}); }
+    v.R=S('g',{},g); }
+  function paint(i){ const c=v.cells[i];
+    if(c.a&&c.b){ fill(c.rr,'var(--cpu)','var(--cpu)'); fill(c.t,'#fff'); } else if(c.a){ fill(c.rr,'var(--mem-soft)','var(--mem)'); fill(c.t,'var(--ink)'); }
+    else if(c.b){ fill(c.rr,'var(--llm-soft)','var(--llm)'); fill(c.t,'var(--ink)'); } else { fill(c.rr,'var(--surface)','var(--line)'); fill(c.t,'var(--muted)'); } }
+  async function mark(c,key,test,ms){ for(let i=0;i<100;i++) if(test(i)){ v.cells[i][key]=true; paint(i); if(ms) await c.wait(ms); } }
+  function right(lines,bars){ const g=v.R; g.innerHTML=''; let y=40;
+    for(const [t,o] of lines){ if(t==='-'){ y+=10; continue; } label(g,490,y,t,{size:12.5,weight:600,fill:'var(--ink)',...(o||{})}); y+=24; }
+    if(bars){ y+=6; const W=34; bars.forEach(([name,val,col,txt])=>{ label(g,490,y+16,name,{size:12,weight:700,fill:'var(--ink)'}); const w=Math.max(3,val*W); box(g,600,y,w,22,{rx:4,fill:col,stroke:'none'}); label(g,600+w+8,y+16,txt,{size:12,weight:700,fill:col}); y+=32; }); } }
+  const Q=(b)=>`WHERE make = 'Honda'${b?` AND ${b}`:''}`;
+  const steps=[
+    {cap:'A filter keeps some fraction of the rows, its <b>selectivity</b>. The optimizer needs it before running the query, to choose join orders and algorithms. For one column it keeps statistics (a histogram, the most common values): 10 of the 100 cars are Hondas, so <span class="mono">sel = 0.10</span>.',
+     run:async c=>{ build(); formula(''); await mark(c,'a',isA,70);
+       right([['QUERY',{size:11,weight:700,ls:'.05em'}],[Q(''),{size:13,weight:700}],['-'],["sel(make = 'Honda') = 10 / 100 = 0.10",{fill:'var(--mem)',weight:700}],['-'],['blue cells: rows that match',{size:11.5,fill:'var(--muted)'}],['each column has its own statistics,',{size:11.5,fill:'var(--muted)'}],['collected by ANALYZE',{size:11.5,fill:'var(--muted)'}]]); }},
+    {cap:'Two predicates. The optimizer has statistics per column only, so it <b>assumes independence</b> and multiplies: 0.10 × 0.30 × 100 = 3 rows. Colour has nothing to do with the make here, and indeed 3 red Hondas exist (orange). The estimate is right.',
+     run:async c=>{ build(); await mark(c,'a',isA,0); await mark(c,'b',i=>isB(i,'red'),35);
+       formula(String.raw`P(A \wedge B) = P(A)\cdot P(B) \quad\text{if } A \text{ and } B \text{ are independent}`);
+       right([['QUERY',{size:11,weight:700,ls:'.05em'}],[Q("colour = 'red'"),{size:13,weight:700}],['-'],["sel(make = 'Honda')  = 0.10",{fill:'var(--mem)',weight:700}],["sel(colour = 'red')  = 0.30",{fill:'var(--llm)',weight:700}],['-'],['estimate: 0.10 × 0.30 × 100 = 3 rows',{weight:700}]],
+         [['estimate',3,'var(--muted)','3 rows'],['actual',3,'var(--ok)','3 rows ✓']]); }},
+    {cap:'Now ask for Honda Civics. Every Civic is a Honda: the columns are <b>correlated</b>. Multiplying gives 0.10 × 0.08 × 100 = 0.8 rows, but the actual answer is 8, a <b>10× underestimate</b>. Knowing the make tells you a lot about the model: <span class="mono">P(Civic | Honda) = 0.8</span>, not 0.08.',
+     run:async c=>{ build(); await mark(c,'a',isA,0); await mark(c,'b',i=>isB(i,'civic'),110);
+       formula(String.raw`P(A \wedge B) = P(A)\cdot P(B \mid A) = 0.10 \times 0.8 = 0.08 \qquad\text{not}\qquad P(A)\cdot P(B) = 0.008`);
+       right([['QUERY',{size:11,weight:700,ls:'.05em'}],[Q("model = 'Civic'"),{size:13,weight:700}],['-'],["sel(make = 'Honda')  = 0.10",{fill:'var(--mem)',weight:700}],["sel(model = 'Civic') = 0.08",{fill:'var(--llm)',weight:700}],['-'],['estimate: 0.10 × 0.08 × 100 = 0.8 rows',{weight:700}]],
+         [['estimate',.8,'var(--muted)','0.8 rows'],['actual',8,'var(--bad)','8 rows: 10× more ✗']]); }},
+    {cap:'Why it matters: the estimate picks the plan. Told “under 1 row”, the optimizer may pick a nested-loop join that is fine for 1 row and terrible for 800,000. Each further correlated predicate can multiply the error again, and joins add their own. Leis et al. (2015) found such errors of many orders of magnitude in real optimizers.',
+     run:async c=>{ build(); await mark(c,'a',isA,0); await mark(c,'b',i=>isB(i,'civic'),0); formula('');
+       right([['AT SCALE · 10,000,000 cars',{size:11,weight:700,ls:'.05em'}],['estimate  80,000 rows → nested-loop join',{weight:700}],['actual   800,000 rows → hash join was needed',{weight:700,fill:'var(--bad)'}],['-'],['FIXES',{size:11,weight:700,ls:'.05em'}],['• multi-column statistics',{}],['    PostgreSQL: CREATE STATISTICS … (dependencies)',{size:11.5,fill:'var(--muted)'}],['• sample the table and test both predicates',{}],['• learned estimators, or re-plan when',{}],['    the actual counts differ at run time',{size:11.5,fill:'var(--muted)'}]]); }},
+  ];
+  return Stepper('co',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   3 · HISTOGRAMS AND SAMPLING
+   ====================================================================== */
+demos.hs=(()=>{ const svg=$('#hs-svg'); let v={}; const formula=fmla('hs-f');
+  const rr=rng(21), VAL=Array.from({length:1000},()=>100*Math.pow(rr(),1.6)), CUT=15;
+  const MATCH=VAL.map(x=>x<CUT), TRUE=MATCH.filter(Boolean).length, P=TRUE/1000;
+  const BK=Array(10).fill(0); VAL.forEach(x=>BK[Math.min(9,Math.floor(x/10))]++);
+  const EST=BK[0]+BK[1]*(CUT-10)/10;
+  function hist(){ svg.innerHTML=''; v={view:'hist'}; const g=v.g=S('g',{},svg);
+    const X=x=>70+x*5.2, Y=n=>290-n*0.95;
+    title(g,30,22,'HISTOGRAM · column amount, 1,000 rows, 10 buckets of width 10');
+    path(g,`M70 40 V290 H590`,{col:'var(--line)',w:1.5});
+    for(let x=0;x<=100;x+=10) label(g,X(x),308,String(x),{anchor:'middle',size:10});
+    [0,100,200].forEach(n=>label(g,62,Y(n)+4,String(n),{anchor:'end',size:10})); label(g,590,326,'amount',{anchor:'end',size:10.5});
+    v.bars=BK.map((n,i)=>{ const b=box(g,X(i*10)+2,290,48,0,{rx:2,fill:i===0?'var(--data)':i===1?'var(--data-soft)':'var(--sunk)',stroke:i<2?'var(--data)':'var(--line)',sw:1.2}); const t=label(g,X(i*10)+26,290,String(n),{anchor:'middle',size:10.5,weight:700,fill:'var(--ink)'}); vis(t,false); return {b,t,n}; });
+    v.half=box(g,X(10)+2,290-BK[1]*.95,X(15)-X(10)-2,BK[1]*.95,{rx:0,fill:'var(--data)',stroke:'none'}); v.half.setAttribute('opacity',0);
+    v.cut=S('g',{opacity:0},g); line(v.cut,X(CUT),36,X(CUT),296,{col:'var(--bad)',w:2,dash:'5 4'}); label(v.cut,X(CUT)+6,48,'amount < 15',{size:11.5,weight:700,fill:'var(--bad)'});
+    v.R=S('g',{},g); v.Y=Y; }
+  function samp(){ svg.innerHTML=''; v={view:'samp',sr:rng(99),est:{25:[],400:[]}}; const g=v.g=S('g',{},svg);
+    title(g,30,22,`POPULATION · 1,000 rows · purple: amount < 15 (true p = ${P.toFixed(3)})`);
+    for(let i=0;i<1000;i++) box(g,30+(i%40)*10,40+Math.floor(i/40)*10,8.5,8.5,{rx:1.5,fill:MATCH[i]?'var(--data)':'var(--sunk)',stroke:'none'});
+    v.hl=S('g',{},g); v.st=label(g,30,316,'',{size:12.5,weight:700,fill:'var(--ink)'}); v.st2=label(g,30,340,'',{size:11.5});
+    const PX=v.PX=p=>490+p/0.7*470;
+    title(g,490,22,'ESTIMATES p̂ FROM REPEATED SAMPLES');
+    v.rows={25:{base:160,g:S('g',{},g)},400:{base:318,g:S('g',{},g)}};
+    for(const n of [25,400]){ const b=v.rows[n].base; line(g,490,b,960,b,{col:'var(--line)',w:1.5}); for(let p=0;p<=0.7001;p+=0.1) label(g,PX(p),b+15,p.toFixed(1),{anchor:'middle',size:10}); label(g,490,b-104,`n = ${n} rows per sample`,{size:11.5,weight:700,fill:n===25?'var(--mem)':'var(--llm)'}); v.rows[n].sp=label(g,960,b-104,'',{anchor:'end',size:11,weight:700,fill:'var(--ink)'}); v.rows[n].bins={}; }
+    line(g,PX(P),40,PX(P),322,{col:'var(--ok)',w:1.6,dash:'5 4'}); label(g,PX(P)+5,48,'true p',{size:10.5,weight:700,fill:'var(--ok)'}); }
+  function draw(n){ const idx=Array.from({length:n},()=>Math.floor(v.sr()*1000)); const m=idx.filter(i=>MATCH[i]).length; return {idx,m,p:m/n}; }
+  function outline(idx){ v.hl.innerHTML=''; idx.forEach(i=>box(v.hl,29+(i%40)*10,39+Math.floor(i/40)*10,10.5,10.5,{rx:2,fill:'none',stroke:'var(--ink)',sw:1.4})); }
+  function dotXY(n,p){ const R=v.rows[n], b=Math.round(p/0.0175), k=R.bins[b]||0; return [v.PX(b*0.0175),R.base-6-k*8]; }
+  function addDot(n,p){ const R=v.rows[n], [x,y]=dotXY(n,p); R.bins[Math.round(p/0.0175)]=(R.bins[Math.round(p/0.0175)]||0)+1; S('circle',{cx:x,cy:y,r:3.6,fill:n===25?'var(--mem)':'var(--llm)'},R.g); v.est[n].push(p);
+    const e=v.est[n]; R.sp.textContent=e.length>1?`${e.length} samples · range ${Math.min(...e).toFixed(2)} – ${Math.max(...e).toFixed(2)}`:''; }
+  async function many(c,n,k){ for(let j=0;j<k;j++){ const s=draw(n); outline(s.idx); v.st.textContent=`sample of ${n}: ${s.m} match  →  p̂ = ${s.p.toFixed(3)}`; addDot(n,s.p); await c.wait(n===25?110:130); } v.hl.innerHTML=''; }
+  const steps=[
+    {cap:'A <b>histogram</b> summarizes a column in a few numbers. To estimate <span class="mono">amount &lt; 15</span>, the optimizer adds the full bucket 0–10 and, assuming values are spread <b>uniformly</b> inside bucket 10–20, half of it. The data thins out inside that bucket, so the estimate is a little low. <b>Equi-depth</b> buckets (equal counts, not equal widths) put more, narrower buckets where data is dense and keep this error small.',
+     run:async c=>{ hist(); formula(''); const g=v.R;
+       await c.tw(800,u=>v.bars.forEach(b=>{ const h=Math.max(0,b.n*.95*u); b.b.setAttribute('y',290-h); b.b.setAttribute('height',h); b.t.setAttribute('y',290-h-6); }));
+       v.bars.forEach(b=>vis(b.t,true)); await c.wait(300); vis(v.cut,true); await c.wait(400); v.half.setAttribute('opacity',.55);
+       const L=[['QUERY  WHERE amount < 15',{size:12.5,weight:700}],['-'],[`bucket 0–10:  ${BK[0]} rows, all match`,{}],[`bucket 10–20: ${BK[1]} rows,`,{}],['  half its range → '+Math.round(BK[1]/2),{}],['-'],[`estimate: ${Math.round(EST)} rows`,{weight:800}],[`actual:   ${TRUE} rows`,{weight:800,fill:'var(--ok)'}],['-'],['uniform inside a bucket is',{size:11.5,fill:'var(--muted)'}],['an assumption, like independence',{size:11.5,fill:'var(--muted)'}]];
+       let y=60; for(const [t,o] of L){ if(t==='-'){ y+=10; continue; } label(g,640,y,t,{size:12.5,weight:600,fill:'var(--ink)',...o}); y+=24; await c.wait(90); } }},
+    {cap:'Or estimate by <b>sampling</b>: pick 25 rows at random and count the matches. The fraction in the sample, <span class="mono">p̂</span>, estimates the fraction in the table. One sample gives one estimate (the blue dot), and it is off by some amount we can’t see from a single sample.',
+     run:async c=>{ samp(); formula(''); const s=draw(25); v.hl.innerHTML='';
+       for(const i of s.idx){ box(v.hl,29+(i%40)*10,39+Math.floor(i/40)*10,10.5,10.5,{rx:2,fill:'none',stroke:'var(--ink)',sw:1.4}); await c.wait(45); }
+       v.st.textContent=`sample of 25: ${s.m} match  →  p̂ = ${s.m}/25 = ${s.p.toFixed(2)}`; await c.wait(300);
+       const [x,y]=dotXY(25,s.p), d=S('circle',{r:4.5,fill:'var(--mem)'},v.g); await c.along(700,[[230,330],[x,y]],(X,Y)=>{ d.setAttribute('cx',X); d.setAttribute('cy',Y); }); d.remove(); addDot(25,s.p); }},
+    {cap:'Repeat 29 more times. The estimates scatter widely around the true value: with 25 rows, being off by 0.15 is common. That spread is the <b>standard error</b> of the estimate.',
+     run:async c=>{ await many(c,25,29); v.st2.textContent='each dot: one sample of 25 rows'; }},
+    {cap:'Now samples of 400 rows, 16 times bigger. The estimates cluster much more tightly, but only about <b>4 times</b> tighter, not 16. Error shrinks with the <b>square root</b> of the sample size, the same <span class="mono">σ/√n</span> as the dice.',
+     run:async c=>{ await many(c,400,30); v.st2.textContent='blue: samples of 25 rows    pink: samples of 400 rows'; }},
+    {cap:'The formula predicts both spreads (brackets: ±2 standard errors, where about 95% of estimates land). It depends on the <b>sample</b> size, not the table size: 400 rows give the same precision for a table of a thousand rows or a billion. That is why sampling is so cheap for big tables, and why rare values (small p) need large samples.',
+     run:async c=>{ for(const n of [25,400]){ const se=Math.sqrt(P*(1-P)/n), b=v.rows[n].base+30, a=v.PX(P-2*se), z=v.PX(P+2*se), col=n===25?'var(--mem)':'var(--llm)';
+         path(v.g,`M${a} ${b-6} V${b} H${z} V${b-6}`,{col,w:2}); label(v.g,z+8,b+3,`±2 SE = ±${(2*se).toFixed(3)}`,{size:11,weight:700,fill:col}); await c.wait(400); }
+       const se=n=>Math.sqrt(P*(1-P)/n).toFixed(3); formula(String.raw`\mathrm{SE}(\hat p) = \sqrt{\frac{p(1-p)}{n}} \qquad n = 25:\ `+se(25)+String.raw` \qquad n = 400:\ `+se(400)+String.raw` \qquad \times 16 \text{ rows} \;\Rightarrow\; \div 4 \text{ error}`); }},
+  ];
+  return Stepper('hs',steps,()=>{ hist(); formula(''); }); })();
+
+/* ======================================================================
+   4 · ZIPF SKEW
+   ====================================================================== */
+demos.zf=(()=>{ const svg=$('#zf-svg'); const N=1000;
+  const H=x=>{ x=Math.imul(x^x>>>16,0x45d9f3b); x=Math.imul(x^x>>>16,0x45d9f3b); return (x^x>>>16)>>>0; };
+  function draw(){ const s=+$('#zf-s').value/10, P=+$('#zf-p').value; $('#zf-sv').textContent=s.toFixed(1); $('#zf-pv').textContent=P;
+    const w=[]; let Z=0; for(let k=1;k<=N;k++){ const x=Math.pow(k,-s); w.push(x); Z+=x; } const p=w.map(x=>x/Z);
+    const cum=n=>{ let a=0; for(let i=0;i<n;i++) a+=p[i]; return a; };
+    svg.innerHTML=''; const g=S('g',{},svg);
+    title(g,30,22,`SHARE OF REQUESTS · top 40 of ${num(N)} keys, by popularity rank`);
+    const X0=70, BW=10.5, maxP=Math.max(0.05,p[0]), Y=q=>226-q/maxP*186;
+    path(g,`M${X0} 36 V226 H${X0+40*BW+4}`,{col:'var(--line)',w:1.5});
+    for(let k=0;k<40;k++){ const h=226-Y(p[k]); box(g,X0+2+k*BW,226-h,BW-2,h,{rx:1,fill:k<1?'var(--bad)':k<10?'var(--cpu)':'var(--muted)',stroke:'none'}); }
+    [1,10,20,30,40].forEach(k=>label(g,X0+2+(k-1)*BW+4,242,String(k),{anchor:'middle',size:10})); label(g,X0+40*BW+4,258,'key rank',{anchor:'end',size:10.5});
+    label(g,X0-6,Y(maxP)+4,(maxP*100).toFixed(0)+'%',{anchor:'end',size:10}); label(g,X0-6,230,'0',{anchor:'end',size:10});
+    path(g,`M${X0} ${Y(1/N)} H${X0+40*BW+4}`,{col:'var(--ok)',w:1.3,dash:'5 4'}); label(g,X0+40*BW+4,120,'green dashed: uniform, 0.1% per key',{anchor:'end',size:10,weight:700,fill:'var(--ok)'});
+    label(g,X0+BW+8,Math.max(48,Y(p[0])+10),`rank 1: ${(p[0]*100).toFixed(1)}% of all requests`,{size:11.5,weight:700,fill:'var(--bad)'});
+    const a=cum(10), b=cum(100)-a, rest=1-a-b, BWID=440;
+    box(g,30,282,BWID*a,22,{rx:0,fill:'var(--cpu)',stroke:'none'}); box(g,30+BWID*a,282,BWID*b,22,{rx:0,fill:'var(--cpu-soft)',stroke:'none'}); box(g,30+BWID*(a+b),282,BWID*rest,22,{rx:0,fill:'var(--sunk)',stroke:'none'});
+    box(g,30,282,BWID,22,{rx:4,fill:'none',stroke:'var(--line)',sw:1.2});
+    label(g,30,276,'ALL REQUESTS',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'});
+    label(g,30,322,`top 10 keys (1%): ${(a*100).toFixed(0)}%   next 90 keys: ${(b*100).toFixed(0)}%   other 900: ${(rest*100).toFixed(0)}%`,{size:11.5,weight:700,fill:'var(--ink)'});
+    // partitions
+    const load=Array(P).fill(0); for(let k=1;k<=N;k++) load[H(k*2654435761>>>0)%P]+=p[k-1];
+    const hot=load.indexOf(Math.max(...load)), maxL=Math.max(...load,1.6/P), RX=560, RW=400, RY=q=>226-q/maxL*186, bw=RW/P;
+    title(g,RX,22,`LOAD PER HASH PARTITION · hash(key) mod ${P}`);
+    path(g,`M${RX} 36 V226 H${RX+RW}`,{col:'var(--line)',w:1.5});
+    load.forEach((q,j)=>{ const h=226-RY(q); box(g,RX+j*bw+1,226-h,Math.max(1,bw-2),h,{rx:1.5,fill:j===hot?'var(--bad)':'var(--mem)',stroke:'none'}); if(P<=16) label(g,RX+j*bw+bw/2,242,String(j),{anchor:'middle',size:10}); });
+    path(g,`M${RX} ${RY(1/P)} H${RX+RW}`,{col:'var(--ok)',w:1.4,dash:'5 4'}); label(g,RX+RW,RY(1/P)-6,`fair share ${(100/P).toFixed(1)}%`,{anchor:'end',size:10,weight:700,fill:'var(--ok)'});
+    label(g,RX+RW,258,'partition',{anchor:'end',size:10.5});
+    const ratio=load[hot]*P; label(g,RX,286,`hottest partition: ${(load[hot]*100).toFixed(1)}% of requests`,{size:12.5,weight:700,fill:'var(--bad)'});
+    label(g,RX,308,`${ratio.toFixed(1)}× its fair share: it finishes last`,{size:12.5,weight:700,fill:'var(--ink)'});
+    $('#zf-cap').innerHTML=s===0?`With <b>s = 0</b> every key is equally popular and hashing spreads the work evenly (the hottest of ${P} partitions has ${ratio.toFixed(2)}× its share, only from the luck of the hash). Raise the skew.`:
+      `With <b>s = ${s.toFixed(1)}</b> the most popular key alone gets <b>${(p[0]*100).toFixed(1)}%</b> of the requests, ${Math.round(p[0]*N)}× the share it would get if all keys were equally popular. Hashing spreads <b>keys</b> evenly, but the partition that holds key 1 carries <b>${ratio.toFixed(1)}×</b> its fair share${P>8?'; adding partitions does not help, because one key can’t be split':''}.`; }
+  $('#zf-s').oninput=draw; $('#zf-p').oninput=draw;
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   5 · THE BIRTHDAY BOUND
+   ====================================================================== */
+demos.bd=(()=>{ const svg=$('#bd-svg'); let v={}; const formula=fmla('bd-f'); const N=100;
+  const r=rng(5), SEQ=[]; { const seen=new Set(); for(;;){ const s=Math.floor(r()*N); SEQ.push(s); if(seen.has(s)) break; seen.add(s); } }
+  const re=rng(17), TRIALS=Array.from({length:1000},()=>{ const seen=new Set(); let k=0; for(;;){ k++; const s=Math.floor(re()*N); if(seen.has(s)) return k; seen.add(s); } });
+  const MEAN=TRIALS.reduce((a,b)=>a+b,0)/TRIALS.length;
+  const CX=i=>40+(i%10)*33, CY=i=>46+Math.floor(i/10)*33;
+  function build(){ svg.innerHTML=''; v={slot:{}}; const g=v.g=S('g',{},svg); arrowDef(svg,'bda','var(--muted)');
+    title(g,40,22,`HASH TABLE · ${N} slots`);
+    v.cells=[...Array(N)].map((_,i)=>{ const rr=box(g,CX(i),CY(i),30,30,{rx:4,fill:'var(--surface)',stroke:'var(--line)',sw:1.2}); const t=label(g,CX(i)+15,CY(i)+19,'',{anchor:'middle',size:10,weight:700,fill:'var(--ink)'}); return {rr,t}; });
+    v.R=S('g',{},g); }
+  function clearR(){ v.R.innerHTML=''; }
+  const RX=440;
+  const steps=[
+    {cap:'Hash keys into 100 slots, one at a time. Each slot is equally likely. When does the first key land in a slot that is already taken? Intuition says around 50. Watch: here it happens at key '+SEQ.length+'.',
+     run:async c=>{ build(); formula(''); const g=v.R;
+       title(g,RX,22,'INSERTING KEYS');
+       const cnt=label(g,RX,60,'',{size:14,weight:800,fill:'var(--ink)'}), odds=label(g,RX,86,'',{size:12,weight:600,fill:'var(--ink)'}), log=label(g,RX,112,'',{size:12,weight:600});
+       for(let i=0;i<SEQ.length;i++){ const s=SEQ[i], k=i+1;
+         odds.textContent=`key ${k} collides with probability ${i}/${N} = ${(i/N).toFixed(2)}`;
+         await chipFly(c,v.g,'key '+k,[[RX+380,60],[CX(s)+15,CY(s)+15]],'var(--data)',c.fast?0:420);
+         const cl=v.cells[s];
+         if(v.slot[s]){ fill(cl.rr,'var(--bad)','var(--bad)'); fill(cl.t,'#fff'); cl.t.textContent='✗';
+           cnt.textContent=`collision at key ${k}`; fill(cnt,'var(--bad)'); log.textContent=`slot ${s} already holds key ${v.slot[s]}; ${N-i} slots were still empty`; }
+         else { v.slot[s]=k; fill(cl.rr,'var(--data-soft)','var(--data)'); cl.t.textContent=String(k); cnt.textContent=`${k} keys, ${k} slots used, no collision yet`; }
+         await c.wait(140); }
+       label(g,RX,160,'Each new key only has a small chance of colliding,',{size:12}); label(g,RX,180,'but the chances add up across all the pairs of keys:',{size:12});
+       label(g,RX,200,`k keys form k(k−1)/2 pairs: ${SEQ.length} keys → ${SEQ.length*(SEQ.length-1)/2} pairs.`,{size:12,weight:700,fill:'var(--ink)'}); }},
+    {cap:`Repeat the experiment 1,000 times. The first collision usually comes after 5 to 20 keys; on average after ${MEAN.toFixed(1)} keys, close to <span class="mono">√(πN/2) ≈ 12.5</span>. A collision is likely long before the table is even a quarter full.`,
+     run:async c=>{ clearR(); const g=v.R; title(g,RX,22,'1,000 EXPERIMENTS · first collision at key k');
+       const H=Array(41).fill(0); TRIALS.forEach(k=>H[Math.min(40,k)]++); const mx=Math.max(...H);
+       const X=k=>RX+20+(k-1)/40*500, Y=n=>300-n/mx*230;
+       path(g,`M${RX+20} 60 V300 H${RX+525}`,{col:'var(--line)',w:1.5}); [1,10,20,30,40].forEach(k=>label(g,X(k)+6,316,String(k),{anchor:'middle',size:10})); label(g,RX+525,334,'k: the key that first collides',{anchor:'end',size:10.5});
+       const bars=H.map((n,k)=>k<2?null:box(g,X(k-0.5)+1,300,500/40-2,0,{rx:1,fill:'var(--cpu)',stroke:'none'}));
+       await c.tw(1000,u=>bars.forEach((b,k)=>{ if(!b) return; const h=Math.max(0,(300-Y(H[k]))*u); b.setAttribute('y',300-h); b.setAttribute('height',h); }));
+       const mxk=X(MEAN+.5); path(g,`M${mxk} 52 V300`,{col:'var(--ok)',w:1.8,dash:'5 4'}); label(g,mxk+6,64,`average ${MEAN.toFixed(1)}`,{size:11.5,weight:700,fill:'var(--ok)'});
+       const late=TRIALS.filter(k=>k>30).length/10; label(g,RX+300,110,`after 30 keys: collided in ${(100-late).toFixed(1)}%`,{size:11.5,weight:700,fill:'var(--ink)'});
+       formula(String.raw`E[\text{first collision}] \approx \sqrt{\pi N / 2} = \sqrt{50\pi} \approx 12.5`); }},
+    {cap:'The chance that all of k keys land in different slots shrinks like <span class="mono">e<sup>−k²/2N</sup></span>: it falls with the <b>square</b> of k, because the number of pairs does. It crosses 50% at about <span class="mono">1.18 √N</span>, here about 12 keys. This is the birthday paradox: 23 people for 365 days.',
+     run:async c=>{ clearR(); const g=v.R; title(g,RX,22,'P(at least one collision after k keys)');
+       const X=k=>RX+20+k/40*500, Y=q=>300-q*230;
+       path(g,`M${RX+20} 60 V300 H${RX+525}`,{col:'var(--line)',w:1.5}); [0,10,20,30,40].forEach(k=>label(g,X(k),316,String(k),{anchor:'middle',size:10})); [0,.5,1].forEach(q=>label(g,RX+14,Y(q)+4,q.toFixed(1),{anchor:'end',size:10}));
+       label(g,RX+525,334,'k keys inserted',{anchor:'end',size:10.5});
+       const emp=k=>TRIALS.filter(t=>t<=k).length/TRIALS.length; let d=''; for(let k=0;k<=40;k++) d+=(d?'L':'M')+X(k)+' '+Y(emp(k))+'H'+X(k+1); const pe=path(g,'',{col:'var(--cpu)',w:2.6});
+       let d2=''; for(let k=0;k<=40;k+=.5) d2+=(d2?'L':'M')+X(k).toFixed(1)+' '+Y(1-Math.exp(-k*k/(2*N))).toFixed(1); const pf=path(g,d2,{col:'var(--ok)',w:2,dash:'6 4'}); pf.setAttribute('opacity',0);
+       await c.tw(900,u=>{ const kk=Math.max(0,Math.round(40*u)); let dd=''; for(let k=0;k<=kk;k++) dd+=(dd?'L':'M')+X(k)+' '+Y(emp(k))+'H'+X(Math.min(40,k+1)); pe.setAttribute('d',dd); });
+       pf.setAttribute('opacity',1); const k50=1.1774*Math.sqrt(N);
+       path(g,`M${RX+20} ${Y(.5)} H${X(k50)} V300`,{col:'var(--bad)',w:1.4,dash:'4 4'}); label(g,X(k50)+8,Y(.5)+18,`50% at k ≈ 1.18√N ≈ ${k50.toFixed(1)}`,{size:11.5,weight:700,fill:'var(--bad)'});
+       label(g,X(22),Y(.3),'orange: the 1,000 experiments',{size:11,weight:700,fill:'var(--cpu)'}); label(g,X(22),Y(.3)+18,'green dashed: 1 − e^(−k²/2N)',{size:11,weight:700,fill:'var(--ok)'});
+       formula(String.raw`P(\text{no collision}) = \prod_{i=0}^{k-1}\Big(1 - \frac{i}{N}\Big) \approx e^{-k^2/2N} \qquad \tfrac12 \;\text{at}\; k \approx \sqrt{2N\ln 2} \approx 1.18\sqrt{N}`); }},
+    {cap:'So a hash with N possible values is only “collision-free” up to about √N items. A 32-bit hash collides after about 77,000 keys: fine for picking a bucket, useless as a unique id. Fingerprints and distinct-count sketches use 64 bits; ids that must never collide use 122 random bits or more.',
+     run:async c=>{ clearR(); const g=v.R; title(g,RX,22,'50% CHANCE OF A COLLISION AFTER ABOUT 1.18 √N ITEMS');
+       const rows=[['N possible values','items','what it means',true],['365 birthdays','23','the birthday paradox'],['2^16 = 65,536','301','16-bit checksum'],['2^32 ≈ 4.3 billion','77,000','32-bit hash: not an id'],['2^64','5.1 billion','64-bit fingerprints'],['2^122 (random UUID)','2.7 × 10^18','safe in practice']];
+       let y=64; for(const [a,b,cc,h] of rows){ const o={size:h?10.5:12.5,weight:h?700:600,fill:h?'var(--muted)':'var(--ink)'}; label(g,RX,y,a,o); label(g,RX+240,y,b,{...o,fill:h?'var(--muted)':'var(--bad)',weight:h?700:800}); label(g,RX+360,y,cc,o); if(h) line(g,RX,y+10,RX+530,y+10,{col:'var(--line)',w:1}); y+=h?36:32; await c.wait(250); }
+       label(g,RX,y+16,'Hash tables plan for collisions (chaining, probing).',{size:12}); label(g,RX,y+36,'Hash joins compare the real keys after the hash matches.',{size:12});
+       formula(String.raw`k_{50\%} \approx 1.18\sqrt{N}: \qquad N = 2^{32} \Rightarrow k \approx 77{,}000 \qquad N = 2^{64} \Rightarrow k \approx 5.1 \times 10^{9}`); }},
+  ];
+  return Stepper('bd',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   6 · TAIL LATENCY
+   ====================================================================== */
+demos.tl=(()=>{ const svg=$('#tl-svg'); let v={}; const formula=fmla('tl-f');
+  const r=rng(31), leaf=()=>r()<0.98?10*Math.exp(0.3*gauss(r)):40+120*r();
+  const ONE=Array.from({length:4000},leaf), S1=[...ONE].sort((a,b)=>a-b), HEDGE=pctl(S1,.95);
+  const QS=[]; const HQ=[]; let extra=0, leaves=0;
+  for(let q=0;q<1500;q++){ let m=0, mh=0; for(let i=0;i<100;i++){ const x=leaf(); m=Math.max(m,x); let y=x; leaves++; if(x>HEDGE){ extra++; y=Math.min(x,HEDGE+leaf()); } mh=Math.max(mh,y); } QS.push(m); HQ.push(mh); }
+  const SQ=[...QS].sort((a,b)=>a-b), SH=[...HQ].sort((a,b)=>a-b);
+  const LO=2, HI=300, X=ms=>60+Math.log10(ms/LO)/Math.log10(HI/LO)*880, NB=56, BIN=ms=>Math.max(0,Math.min(NB-1,Math.floor(Math.log10(ms/LO)/Math.log10(HI/LO)*NB)));
+  const BY=270, BH=210, FMAX=.16;
+  const bins=arr=>{ const h=Array(NB).fill(0); arr.forEach(x=>h[BIN(x)]++); return h.map(n=>n/arr.length); };
+  function axes(t){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg); title(g,30,22,t);
+    path(g,`M60 40 V${BY} H940`,{col:'var(--line)',w:1.5}); [2,5,10,20,50,100,200,300].forEach(ms=>label(g,X(ms),BY+16,ms+' ms',{anchor:'middle',size:10})); label(g,940,BY+34,'latency, log scale',{anchor:'end',size:10.5});
+    label(g,52,BY-BH+4,(FMAX*100).toFixed(0)+'%',{anchor:'end',size:10}); label(g,52,BY+4,'0',{anchor:'end',size:10}); label(g,66,52,'share of requests',{size:10.5}); }
+  function area(h,col,op,u=1){ let d=`M${X(LO)} ${BY}`; const bw=880/NB; h.forEach((f,i)=>{ const y=BY-Math.min(1,f/FMAX)*BH*u; d+=`V${y.toFixed(1)}H${(60+(i+1)*bw).toFixed(1)}`; }); d+=`V${BY}Z`;
+    return path(v.g,d,{col,w:1.6,fill:col,op}); }
+  function mark(ms,txt,col,row){ path(v.g,`M${X(ms)} 40 V${BY}`,{col,w:1.5,dash:'4 3'}); path(v.g,`M200 ${76+row*18} h18`,{col,w:2,dash:'4 3'}); label(v.g,224,80+row*18,txt,{size:11.5,weight:700,fill:col}); }
+  const steps=[
+    {cap:'4,000 requests to one server. Most take about 10 ms, but 2% hit a slow path (a garbage-collection pause, a cache miss to disk, a busy neighbour) and take 40–160 ms. The <b>mean</b> hides this. Percentiles don’t: <b>p50</b> (median) is what a typical request sees, <b>p99</b> is what 1 in 100 sees.',
+     run:async c=>{ axes('ONE SERVER · 4,000 requests'); formula(''); const h=bins(ONE); const a=area(h,'var(--mem)',.85,0);
+       await c.tw(1400,u=>{ const n=area(h,'var(--mem)',.85,u); a.setAttribute('d',n.getAttribute('d')); n.remove(); });
+       const mean=ONE.reduce((s,x)=>s+x,0)/ONE.length;
+       mark(pctl(S1,.5),`p50 ${pctl(S1,.5).toFixed(0)} ms`,'var(--ok)',0); await c.wait(250); mark(mean,`mean ${mean.toFixed(0)} ms`,'var(--muted)',1); await c.wait(250);
+       mark(pctl(S1,.95),`p95 ${pctl(S1,.95).toFixed(0)} ms`,'var(--warn)',2); await c.wait(250); mark(pctl(S1,.99),`p99 ${pctl(S1,.99).toFixed(0)} ms`,'var(--bad)',3);
+       label(v.g,60,BY+54,`p99 is ${(pctl(S1,.99)/pctl(S1,.5)).toFixed(0)}× the median. A service promise (SLO) is stated as a percentile: “p99 under 100 ms”.`,{size:12,weight:600,fill:'var(--ink)'}); }},
+    {cap:'Now one query fans out to <b>100 servers</b> (shards of a table, partitions of a join) and must wait for <b>all</b> of them. Each dot is one server’s latency for this single query. Most are fast, but with 100 draws at least one slow one is likely, and the query takes as long as that one.',
+     run:async c=>{ const g=v.g; const rq=rng(77), L=Array.from({length:100},()=>rq()<0.98?10*Math.exp(0.3*gauss(rq)):40+120*rq()); const mx=Math.max(...L);
+       label(g,60,BY+80,'ONE QUERY → 100 SERVERS',{size:10.5,weight:700,ls:'.05em',fill:'var(--ink)'}); const dots=[];
+       const yy=i=>BY+92+(i%4)*6;
+       for(let i=0;i<100;i++){ dots.push(S('circle',{cx:X(L[i]),cy:yy(i),r:3.2,fill:'var(--mem)',opacity:0},g)); }
+       await c.tw(1200,u=>dots.forEach((d,i)=>d.setAttribute('opacity',i<u*100?1:0)),true);
+       const im=L.indexOf(mx); fill(dots[im],'var(--bad)'); dots[im].setAttribute('r',6);
+       label(g,X(mx)-14,BY+86,`slowest: ${mx.toFixed(0)} ms = the query’s latency`,{anchor:'end',size:11.5,weight:700,fill:'var(--bad)'}); }},
+    {cap:'Repeat for 1,500 queries (red). The <b>median</b> fan-out query is now as slow as one server’s <b>p99</b>: what was rare for one server is normal for the query. Here 2% of requests are slow, so <span class="mono">1 − 0.98<sup>100</sup> ≈ 87%</span> of queries meet one. Tail latency of the parts becomes the typical latency of the whole.',
+     run:async c=>{ axes('ONE SERVER (blue) vs QUERIES THAT WAIT FOR 100 SERVERS (red)'); area(bins(ONE),'var(--mem)',.35); const h=bins(QS); const a=area(h,'var(--bad)',.55,0);
+       await c.tw(1000,u=>{ const n=area(h,'var(--bad)',.55,u); a.setAttribute('d',n.getAttribute('d')); n.remove(); });
+       mark(pctl(S1,.99),`server p99 ${pctl(S1,.99).toFixed(0)} ms`,'var(--mem)',0); mark(pctl(SQ,.5),`query p50 ${pctl(SQ,.5).toFixed(0)} ms`,'var(--bad)',1); mark(pctl(SQ,.99),`query p99 ${pctl(SQ,.99).toFixed(0)} ms`,'var(--bad)',2);
+       label(v.g,60,BY+62,`${(QS.filter(x=>x>40).length/QS.length*100).toFixed(0)}% of queries hit at least one slow server (> 40 ms)`,{size:12.5,weight:700,fill:'var(--ink)'}); }},
+    {cap:'The arithmetic: if each server is slow with probability q, a query over n servers avoids every slow one with probability <span class="mono">(1−q)<sup>n</sup></span>. With q = 1%: 10 servers → 10% of queries slow, 100 → 63%, 200 → 87%. Even q = 0.1% gives 10% at 100 servers.',
+     run:async c=>{ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg); title(g,30,22,'P(query waits for at least one slow server)  vs  servers per query');
+       const XX=n=>80+n/200*840, Y=q=>290-q*240;
+       path(g,`M80 40 V290 H920`,{col:'var(--line)',w:1.5}); [0,50,100,150,200].forEach(n=>label(g,XX(n),306,String(n),{anchor:'middle',size:10})); [0,.25,.5,.75,1].forEach(q=>label(g,72,Y(q)+4,(q*100)+'%',{anchor:'end',size:10}));
+       label(g,920,324,'servers n',{anchor:'end',size:10.5});
+       for(const [q,col,nm] of [[.01,'var(--bad)','each server slow 1% of the time'],[.001,'var(--warn)','each server slow 0.1% of the time']]){ const P=path(g,'',{col,w:2.6});
+         await c.tw(900,u=>{ let d=''; for(let n=0;n<=200*u;n+=2) d+=(d?'L':'M')+XX(n).toFixed(1)+' '+Y(1-Math.pow(1-q,n)).toFixed(1); P.setAttribute('d',d); },true);
+         const yv=1-Math.pow(1-q,100); S('circle',{cx:XX(100),cy:Y(yv),r:5.5,fill:col},g); label(g,XX(100)+10,Y(yv)+(q===.01?18:-10),`n = 100: ${(yv*100).toFixed(0)}%`,{size:12,weight:700,fill:col});
+         label(g,XX(200),Y(1-Math.pow(1-q,200))-10,nm,{anchor:'end',size:11,weight:700,fill:col}); }
+       formula(String.raw`P(\text{query slow}) = 1 - (1-q)^{n} \qquad q = 0.01,\; n = 100: \quad 1 - 0.99^{100} \approx 0.63`); }},
+    {cap:`A fix from Dean and Barroso’s <i>The Tail at Scale</i>: <b>hedged requests</b>. If a server hasn’t answered by the p95 time (${HEDGE.toFixed(0)} ms), send the same request to a replica and take whichever answers first. Here that costs ${(extra/leaves*100).toFixed(0)}% extra requests and pulls the query p99 from ${pctl(SQ,.99).toFixed(0)} to ${pctl(SH,.99).toFixed(0)} ms. Google reported a similar effect with only 2% extra load.`,
+     run:async c=>{ axes('QUERIES OVER 100 SERVERS · without (red) and with hedged requests (green)'); area(bins(QS),'var(--bad)',.35); const h=bins(HQ); const a=area(h,'var(--ok)',.6,0);
+       await c.tw(1000,u=>{ const n=area(h,'var(--ok)',.6,u); a.setAttribute('d',n.getAttribute('d')); n.remove(); });
+       mark(HEDGE,`hedge at ${HEDGE.toFixed(0)} ms`,'var(--muted)',0); mark(pctl(SH,.99),`hedged p99 ${pctl(SH,.99).toFixed(0)} ms`,'var(--ok)',1); mark(pctl(SQ,.99),`plain p99 ${pctl(SQ,.99).toFixed(0)} ms`,'var(--bad)',2);
+       label(v.g,60,BY+62,'Other fixes: split work into many small tasks (morsels) so a slow worker gets fewer of them;',{size:12,weight:600,fill:'var(--ink)'}); label(v.g,60,BY+82,'return partial results; keep queues short so one slow request does not delay those behind it.',{size:12,weight:600,fill:'var(--ink)'}); formula(''); }},
+  ];
+  return Stepper('tl',steps,()=>{ axes('ONE SERVER · 4,000 requests'); formula(''); }); })();
+
+/* ======================================================================
+   7 · PRECISION, RECALL, CASCADES
+   ====================================================================== */
+demos.pr=(()=>{ const svg=$('#pr-svg');
+  const r=rng(41), cl=x=>Math.max(.01,Math.min(.99,x));
+  const ITEMS=[...Array.from({length:60},()=>({y:1,s:cl(.66+.16*gauss(r))})),...Array.from({length:140},()=>({y:0,s:cl(.34+.16*gauss(r))}))];
+  const SX=s=>50+s*500, BASE=172, BINW=.025;
+  { const st={}; ITEMS.forEach(it=>{ const b=Math.floor(it.s/BINW), k=(it.y?'p':'n')+b; st[k]=(st[k]||0)+1; it.x=SX((b+.5)*BINW); it.yy=it.y?BASE-8-(st[k]-1)*8.4:BASE+8+(st[k]-1)*8.4; }); }
+  function draw(){ const t=+$('#pr-t').value/100, w=+$('#pr-w').value/100; $('#pr-tv').textContent=t.toFixed(2); $('#pr-wv').textContent=w.toFixed(2);
+    const lo=t-w/2, hi=t+w/2; svg.innerHTML=''; const g=S('g',{},svg);
+    title(g,30,22,'MODEL SCORES · 200 rows: does the row match the question?');
+    if(w>0) box(g,SX(Math.max(0,lo)),34,SX(Math.min(1,hi))-SX(Math.max(0,lo)),278,{rx:0,fill:'var(--llm-soft)',stroke:'none'});
+    box(g,SX(t),34,SX(1)-SX(t),4,{rx:0,fill:'var(--ok)',stroke:'none'});
+    line(g,SX(0),BASE,SX(1),BASE,{col:'var(--ink)',w:1.4});
+    [0,.25,.5,.75,1].forEach(s=>label(g,SX(s),336,s.toFixed(2),{anchor:'middle',size:10})); 
+    label(g,SX(0),50,'actually matching (positives)',{size:11,weight:700,fill:'var(--ink)'}); label(g,SX(0),304,'not matching (negatives)',{size:11,weight:700,fill:'var(--ink)'});
+    [['● right, returned','var(--ok)'],['● wrong, returned','var(--bad)'],['○ missed','var(--bad)'],['○ left out','var(--muted)'],['● big model','var(--llm)']].forEach(([t,col],i)=>label(g,SX(0)+[0,118,236,296,370][i],326,t,{size:10.5,weight:700,fill:col}));
+    let TP=0,FP=0,FN=0,TN=0,ESC=0;
+    ITEMS.forEach(it=>{ const esc=it.s>=lo&&it.s<hi&&w>0, pred=esc?it.y===1:it.s>=t; if(esc) ESC++;
+      if(it.y&&pred) TP++; else if(!it.y&&pred) FP++; else if(it.y) FN++; else TN++;
+      let f,s; if(esc){ f='var(--llm)'; s='var(--llm)'; } else if(it.y&&pred){ f='var(--ok)'; s=f; } else if(!it.y&&pred){ f='var(--bad)'; s=f; } else if(it.y){ f='var(--surface)'; s='var(--bad)'; } else { f='var(--line)'; s='var(--muted)'; }
+      S('circle',{cx:it.x,cy:it.yy,r:3.4,fill:f,stroke:s,'stroke-width':1.5},g); });
+    path(g,`M${SX(t)} 34 V312`,{col:'var(--ink)',w:2.2}); label(g,SX(t)+6,66,`t = ${t.toFixed(2)}`,{size:11.5,weight:800,fill:'var(--ink)'}); label(g,SX(t)+6,82,'returned →',{size:10.5,weight:700,fill:'var(--ok)'});
+    // confusion matrix
+    const MX=640, MY=48, cw=150, ch=44;
+    title(g,MX-40,22,'CONFUSION MATRIX');
+    label(g,MX+cw/2+60,MY+6,'returned',{anchor:'middle',size:10.5,weight:700}); label(g,MX+cw*1.5+60,MY+6,'not returned',{anchor:'middle',size:10.5,weight:700});
+    const cells=[[0,0,'TP',TP,'var(--ok)'],[1,0,'FN',FN,'var(--bad)'],[0,1,'FP',FP,'var(--bad)'],[1,1,'TN',TN,'var(--muted)']];
+    label(g,MX+50,MY+14+ch/2+4,'match',{anchor:'end',size:10.5,weight:700}); label(g,MX+50,MY+14+ch*1.5+4,'no match',{anchor:'end',size:10.5,weight:700});
+    for(const [cx,cy,nm,n,col] of cells){ const x=MX+60+cx*cw, y=MY+14+cy*ch; box(g,x,y,cw-4,ch-4,{rx:6,fill:'var(--surface)',stroke:col,sw:1.6}); label(g,x+12,y+26,nm,{size:11,weight:700,fill:col}); label(g,x+cw-16,y+28,String(n),{anchor:'end',size:17,weight:800,fill:'var(--ink)'}); }
+    const prec=TP+FP?TP/(TP+FP):1, rec=TP/(TP+FN), acc=(TP+TN)/200;
+    const BXm=MX+60, my=MY+120;
+    [['precision',prec,'var(--cpu)'],['recall',rec,'var(--mem)'],['accuracy',acc,'var(--muted)']].forEach(([nm,val,col],i)=>{ const y=my+i*30; label(g,BXm-10,y+15,nm,{anchor:'end',size:11.5,weight:700,fill:'var(--ink)'}); box(g,BXm,y,240,20,{rx:4,fill:'var(--sunk)',stroke:'none'}); box(g,BXm,y,240*val,20,{rx:4,fill:col,stroke:'none'}); label(g,BXm+250,y+15,val.toFixed(2),{size:12.5,weight:800,fill:'var(--ink)'}); });
+    const cost=200+ESC*20;
+    label(g,MX-40,my+112,`sent to the big model: ${ESC} rows (${(ESC/2).toFixed(0)}%)`,{size:12,weight:700,fill:'var(--llm)'});
+    label(g,MX-40,my+132,`cost: ${num(cost)} units vs 4,000 if the big model saw every row`,{size:11.5,weight:600,fill:'var(--ink)'});
+    label(g,MX-40,my+150,'(cheap model 1 unit per row, big model 20)',{size:10.5});
+    $('#pr-cap').innerHTML=(w>0?`The cheap model decides rows outside the pink band; the <b>${ESC}</b> rows inside it go to the expensive model, which we assume is right. `:'')+
+      `At t = ${t.toFixed(2)}: <b>precision ${prec.toFixed(2)}</b> (${FP} wrong rows returned), <b>recall ${rec.toFixed(2)}</b> (${FN} matching rows missed), accuracy ${acc.toFixed(2)}. `+
+      (w>0?`Widening the band raises both precision and recall, and raises the cost.`:t>=.6?'A high threshold returns little but is rarely wrong: high precision, low recall.':t<=.4?'A low threshold catches almost everything but returns many wrong rows: high recall, low precision.':'Drag the threshold, then widen the unsure band to see a cascade.'); }
+  $('#pr-t').oninput=draw; $('#pr-w').oninput=draw;
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahmoud Maftah</title>
+<meta name="description" content="Mahmoud Maftah, PhD student at Polytechnique Montréal working on data and AI systems.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Public+Sans:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+<nav class="site" aria-label="Site">
+  <a class="home" href="./" aria-current="page">Mahmoud Maftah</a>
+  <a href="#research">Research</a>
+  <a href="#software">Software</a>
+  <a href="notes/">Notes</a>
+  <a href="cv.pdf">CV</a>
+</nav>
+
+<header class="intro no-photo">
+  <!-- To add a portrait: save photo.jpg (4:5), remove "no-photo" above, and restore:
+  <figure class="portrait"><img src="photo.jpg" alt="Portrait of Mahmoud Maftah"></figure> -->
+  <div>
+    <h1>Mahmoud Maftah</h1>
+    <p class="role">PhD student in computer engineering<br>Polytechnique Montréal</p>
+    <ul class="links">
+      <li><a href="mailto:mahmoudmaftah101@gmail.com">Email</a></li>
+      <li><a href="https://github.com/mahmoudmaftah">GitHub</a></li>
+      <li><a href="https://www.linkedin.com/in/mahmoud-maftah">LinkedIn</a></li>
+      <li><a href="cv.pdf">CV (PDF)</a></li>
+    </ul>
+  </div>
+</header>
+
+<p class="question">Can a database engine run a language model as one of its operators, and still tell you what an answer will cost and how far to trust it?</p>
+
+<main>
+<p>I work on data and AI systems. Databases spent fifty years learning to plan queries over operators whose cost and correctness they could predict. Language models are neither predictable in cost nor always correct, yet they are becoming part of how data is cleaned, joined and queried. My research is about bringing them into the engine without losing what made databases dependable.</p>
+
+<h2 id="research">Research</h2>
+<p><strong>Query processing with models inside.</strong> Treating a model call like a join: deciding which rows reach it, in what order, with which model, and against which accuracy target.</p>
+<p><strong>Questions in natural language.</strong> Text-to-SQL works on benchmarks and struggles on real schemas. I am interested in checking answers rather than only generating them, and in knowing when a system should ask back.</p>
+<p><strong>Indexes and storage.</strong> Vector search under filters, LSM trees and B+ trees: the structures that decide what such a system can answer quickly.</p>
+
+<h2>Background</h2>
+<dl class="timeline">
+  <dt>2026 to now</dt><dd>PhD, Polytechnique Montréal</dd>
+  <dt>2026</dt><dd>AI and digital solutions intern, 49 Sud (Climate Impulse): a digital twin of a hydrogen aircraft, and learned control under classical safety layers</dd>
+  <dt>2025</dt><dd>AI developer, Pavus AI: cleaning, LLM-based enrichment and taxonomy classification of procurement data</dd>
+  <dt>2024</dt><dd>Data science intern, Leyton: layout-aware document understanding</dd>
+  <dt>2023</dt><dd>Database architect, JESA (OCP Group): schema, indexing and plan tuning for a procurement database</dd>
+  <dt>2021 to 2026</dt><dd>Engineering degree in computer science, UM6P College of Computing, Morocco</dd>
+</dl>
+
+<h2 id="software">Software</h2>
+<ul class="entries">
+  <li><a href="https://github.com/mahmoudmaftah/B-PLUS-TREE">B-PLUS-TREE</a> <span class="lang">C++</span>
+    <span class="what">A B+ tree combined with an HNSW graph, so nearest-neighbour search keeps its recall when a range filter removes most candidates.</span></li>
+  <li><a href="https://github.com/mahmoudmaftah/Persistent-KV-Store-Engine-in-Golang">Persistent key-value store</a> <span class="lang">Go</span>
+    <span class="what">An LSM-tree storage engine with compaction, crash recovery from the log, and concurrent access.</span></li>
+  <li><a href="https://github.com/mahmoudmaftah/Cool-Compiler">Cool compiler</a> <span class="lang">Go</span>
+    <span class="what">Lexer, parser, type checker and LLVM IR generation for the Cool language.</span></li>
+  <li><a href="https://github.com/mahmoudmaftah/cloud-minic">cloud-minic</a> <span class="lang">Python</span>
+    <span class="what">A container runtime built from Linux namespaces, OverlayFS and cgroups v2.</span></li>
+  <li><a href="https://github.com/mahmoudmaftah/MaxReduction-Cuda">MaxReduction-Cuda</a> and <a href="https://github.com/mahmoudmaftah/RayleighTaylor-Cuda">RayleighTaylor-Cuda</a> <span class="lang">CUDA</span>
+    <span class="what">A parallel reduction taken through six optimization stages, and a GPU fluid simulation.</span></li>
+  <li><a href="https://github.com/mahmoudmaftah/Controlled-Conditioning">Controlled-Conditioning</a> <span class="lang">PyTorch</span>
+    <span class="what">Whether diffusion-model conditioning is low-rank: ControlNet, LoRA and concatenation compared.</span></li>
+</ul>
+
+<h2>Notes</h2>
+<p>I keep interactive slide notes on database internals as I learn them: storage, indexes, execution, optimization, joins, transactions, and where language models enter the picture. <a href="notes/">Read the notes</a>.</p>
+</main>
+
+<footer>
+  Montréal. Write to <a href="mailto:mahmoudmaftah101@gmail.com">mahmoudmaftah101@gmail.com</a>.
+</footer>
+
+</div>
+</body>
+</html>

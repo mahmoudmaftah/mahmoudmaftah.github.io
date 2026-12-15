@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>03 · Indexes and hash tables</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<!-- ================= title ================= -->
+<section class="slide" data-title="03 · Indexes and hash tables">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 03</b> · how a database engine works · weeks 3–4</div>
+  <h1>Indexes and<br>hash tables</h1>
+  <p class="lede">Atlas 02 stored a table as pages, and finding one row meant reading all of them. An <b>index</b> is a second structure that leads straight to the right page. This atlas builds the main ones: hash tables that survive heavy load and grow on disk, the <b>B+ tree</b> that every relational engine uses, the <b>LSM tree</b> that write-heavy stores use instead, the Bloom filters that keep LSM reads cheap, the latching that lets many threads share a tree, and <b>learned indexes</b> that replace the tree with a model.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Hashing</h3><p>Cuckoo hashing: two places per key, two probes per lookup. Extendible hashing: a directory that doubles while buckets split one at a time.</p></div>
+    <div class="card"><h3>2 · Trees</h3><p>B+ trees: search, insert, split, merge, range scans; why they are only 3–4 levels deep; LSM trees and their Bloom filters.</p></div>
+    <div class="card"><h3>3 · In practice</h3><p>Latch crabbing so threads don’t trip over a split; learned indexes that predict a key’s position and search only the error band.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--data)"></i>keys and entries</span>
+    <span><i style="background:var(--cpu)"></i>the current probe or path</span>
+    <span><i style="background:var(--disk)"></i>pages, runs on disk</span>
+    <span><i style="background:var(--mem)"></i>in-memory parts</span>
+    <span><i style="background:var(--ok)"></i>found, safe</span>
+    <span><i style="background:var(--bad)"></i>collision, split, wasted read</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Pagh and Rodler, <i>Cuckoo hashing</i> (2001); Fagin et al., <i>Extendible hashing</i> (1979); Comer, <i>The Ubiquitous B-Tree</i> (1979); O’Neil et al., <i>The Log-Structured Merge-Tree</i> (1996); Bayer and Schkolnick, <i>Concurrency of operations on B-trees</i> (1977); Kraska et al., <i>The Case for Learned Index Structures</i> (SIGMOD 2018); CMU 15-445, lectures 7–10. Builds on F4 (hash tables, Bloom filters, the I/O model) and F6 (latches).</p>
+</div>
+</section>
+
+<!-- ================= 1 cuckoo ================= -->
+<section class="slide" data-title="1 · Cuckoo hashing" data-demo="ck">
+<div class="in">
+  <div class="eyebrow"><b>03 · 1 Hashing</b> · keys dropping into slots</div>
+  <h2>Every key has exactly two homes, so a lookup is at most two probes</h2>
+  <div class="panel">
+    <svg id="ck-svg" viewBox="0 0 1000 390" role="img" aria-label="Two hash tables; keys are inserted into their first table and kick existing keys to their other home"></svg>
+    <div class="formula" id="ck-f" hidden></div>
+    <p class="cap" id="ck-cap"></p>
+    <div class="ctrls"><button class="btn" id="ck-prev">← Previous</button><button class="btn" id="ck-next">Next →</button><button class="btn" id="ck-auto">▶ Auto</button><button class="btn" id="ck-re">↺ Replay step</button><span class="cnt" id="ck-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Cuckoo hashing</b>: two tables, two hash functions; key k lives at <b>T1[h1(k)]</b> or <b>T2[h2(k)]</b>.</li><li>Lookup = <b>at most 2 probes</b>, always.</li><li>Insert <b>kicks</b> the occupant to its other home; chains of kicks are possible.</li><li>A <b>cycle</b> of kicks means the table must <b>grow and rehash</b>; buckets of 4 slots allow over 90% load.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 2 extendible ================= -->
+<section class="slide" data-title="2 · Extendible hashing" data-demo="eh">
+<div class="in">
+  <div class="eyebrow"><b>03 · 1 Hashing</b> · a hash index that grows on disk</div>
+  <h2>Double a small directory, split one bucket page at a time</h2>
+  <div class="panel">
+    <svg id="eh-svg" viewBox="0 0 1000 390" role="img" aria-label="A directory of hash prefixes pointing to bucket pages; a full bucket splits, and the directory doubles when needed"></svg>
+    <div class="formula" id="eh-f" hidden></div>
+    <p class="cap" id="eh-cap"></p>
+    <div class="ctrls"><button class="btn" id="eh-prev">← Previous</button><button class="btn" id="eh-next">Next →</button><button class="btn" id="eh-auto">▶ Auto</button><button class="btn" id="eh-re">↺ Replay step</button><span class="cnt" id="eh-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Extendible hashing</b>: a <b>directory</b> of <span data-tex='2^d'></span> entries points to <b>bucket pages</b>.</li><li>Use the last <b>d</b> bits of the hash (<b>global depth</b>); each bucket has a <b>local depth</b>.</li><li>Full bucket with local depth < d → <b>split</b> only that bucket; local depth = d → <b>double the directory</b> first.</li><li>Lookup = one directory entry + <b>one bucket page</b>. <b>Linear hashing</b> grows without a directory.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 3 B+ tree ================= -->
+<section class="slide" data-title="3 · B+ trees: search, insert, split, merge" data-demo="bt">
+<div class="in">
+  <div class="eyebrow"><b>03 · 2 Trees</b> · a tree growing under inserts</div>
+  <h2>A B+ tree grows at the root, so every leaf stays at the same depth</h2>
+  <div class="panel">
+    <svg id="bt-svg" viewBox="0 0 1000 390" role="img" aria-label="A B+ tree with up to three keys per node: a search, inserts that split a leaf and then the root, a range scan along the leaves, and a delete that merges nodes"></svg>
+    <div class="formula" id="bt-f" hidden></div>
+    <p class="cap" id="bt-cap"></p>
+    <div class="ctrls"><button class="btn" id="bt-prev">← Previous</button><button class="btn" id="bt-next">Next →</button><button class="btn" id="bt-auto">▶ Auto</button><button class="btn" id="bt-re">↺ Replay step</button><span class="cnt" id="bt-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>B+ tree</b>: inner nodes hold <b>separators</b>; all keys sit in <b>leaves</b>, sorted and <b>linked</b>.</li><li>Search: one node per level. Full leaf → <b>split</b>, <b>copy up</b> the right half's first key.</li><li>Full inner node → split and <b>move up</b> the middle key; a <b>root split</b> adds a level, so all leaves stay at one depth.</li><li>Delete: underfull node → <b>borrow</b> from a sibling or <b>merge</b>. <b>Range scan</b> = one descent + follow leaf links.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 4 fanout ================= -->
+<section class="slide" data-title="4 · Why B+ trees are short" data-demo="fo">
+<div class="in">
+  <div class="eyebrow"><b>03 · 2 Trees</b> · fanout and height</div>
+  <h2>Hundreds of children per node: a billion rows in four levels</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:300px"><label>page size <output id="fo-pv">8 KB</output></label><input type="range" id="fo-p" min="0" max="3" value="1"></div>
+    <div class="ctl" style="max-width:300px"><label>key size <output id="fo-kv">8 B</output></label><input type="range" id="fo-k" min="4" max="128" value="8"></div>
+    <div class="ctl" style="max-width:300px"><label>rows <output id="fo-nv"></output></label><input type="range" id="fo-n" min="3" max="12" value="9"></div>
+  </div>
+  <div class="panel">
+    <svg id="fo-svg" viewBox="0 0 1000 300" role="img" aria-label="The levels of a B+ tree for the chosen page size, key size and number of rows, with node counts and sizes"></svg>
+    <div class="formula" id="fo-f"></div>
+    <p class="cap" id="fo-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>A node is a page, so its <b>fanout</b> f is hundreds: <span data-tex='f \approx 0.7 \cdot \text{page} / (\text{key} + \text{pointer})'></span>.</li><li>Height = <span data-tex='\lceil \log_f N \rceil'></span>: a billion rows in about <b>4 levels</b>.</li><li>Upper levels are tiny and stay in the <b>buffer pool</b>: about <b>one disk read</b> per lookup.</li><li>Long keys cut the fanout: <b>prefix compression</b> and short separators help.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 5 LSM ================= -->
+<section class="slide" data-title="5 · LSM trees" data-demo="ls">
+<div class="in">
+  <div class="eyebrow"><b>03 · 2 Trees</b> · levels filling and merging</div>
+  <h2>Write to memory, flush sorted runs, merge them later</h2>
+  <div class="panel">
+    <svg id="ls-svg" viewBox="0 0 1000 390" role="img" aria-label="An LSM tree: a memtable and log in memory, sorted runs in level 0 and level 1 on disk, a read path through them, and a compaction"></svg>
+    <div class="formula" id="ls-f" hidden></div>
+    <p class="cap" id="ls-cap"></p>
+    <div class="ctrls"><button class="btn" id="ls-prev">← Previous</button><button class="btn" id="ls-next">Next →</button><button class="btn" id="ls-auto">▶ Auto</button><button class="btn" id="ls-re">↺ Replay step</button><span class="cnt" id="ls-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>LSM tree</b>: writes go to a <b>WAL</b> + an in-memory <b>memtable</b>; no in-place updates.</li><li>Full memtable → <b>flush</b> one immutable sorted <b>SSTable</b>. Deletes write <b>tombstones</b>.</li><li>Reads go <b>newest → oldest</b> and stop at the first hit; <b>Bloom filters</b> skip runs.</li><li><b>Compaction</b> merges runs, keeps the newest version, drops tombstones. Trade-off: <b>write</b> vs <b>read amplification</b>, <b>leveling</b> vs <b>tiering</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 6 bloom ================= -->
+<section class="slide" data-title="6 · Bloom filters for LSM reads" data-demo="bl">
+<div class="in">
+  <div class="eyebrow"><b>03 · 2 Trees</b> · “definitely not here” for a few bits per key</div>
+  <h2>A Bloom filter per run turns most useless disk reads into a memory check</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:300px"><label>bits per key <output id="bl-bv">10</output></label><input type="range" id="bl-b" min="1" max="20" value="10"></div>
+    <div class="ctl" style="max-width:300px"><label>hash functions k <output id="bl-kv">7</output></label><input type="range" id="bl-k" min="1" max="12" value="7"></div>
+    <div class="ctl" style="max-width:300px"><label>sorted runs to check <output id="bl-rv">8</output></label><input type="range" id="bl-r" min="1" max="30" value="8"></div>
+  </div>
+  <div class="panel">
+    <svg id="bl-svg" viewBox="0 0 1000 300" role="img" aria-label="False-positive rate against bits per key on a log scale, with wasted disk reads per lookup of a missing key"></svg>
+    <div class="formula" id="bl-f"></div>
+    <p class="cap" id="bl-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>False-positive rate <span data-tex='\varepsilon = (1 - e^{-k/b})^k'></span> for <b>b</b> bits per key and <b>k</b> hashes.</li><li>Best <span data-tex='k = b \ln 2'></span>; about <b>10 bits per key → 1%</b>.</li><li>A missing key across <b>r</b> runs costs about <span data-tex='r \cdot \varepsilon'></span> wasted reads instead of r.</li><li><b>Monkey</b>: give larger, deeper levels fewer bits per key for the same memory.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 7 latch crabbing ================= -->
+<section class="slide" data-title="7 · Latch crabbing" data-demo="lc">
+<div class="in">
+  <div class="eyebrow"><b>03 · 3 In practice</b> · two threads walking a tree</div>
+  <h2>Hold a node until the next one is safe, then let go</h2>
+  <div class="panel">
+    <svg id="lc-svg" viewBox="0 0 1000 390" role="img" aria-label="A B+ tree with a reader and a writer taking and releasing latches as they descend, pessimistically and optimistically"></svg>
+    <div class="formula" id="lc-f" hidden></div>
+    <p class="cap" id="lc-cap"></p>
+    <div class="ctrls"><button class="btn" id="lc-prev">← Previous</button><button class="btn" id="lc-next">Next →</button><button class="btn" id="lc-auto">▶ Auto</button><button class="btn" id="lc-re">↺ Replay step</button><span class="cnt" id="lc-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Latches</b> protect a page's bytes for microseconds; <b>locks</b> protect data for a transaction.</li><li><b>Crabbing</b>: latch the child, then release the parent.</li><li>Writers keep ancestors latched until a child is <b>safe</b> (won't split or merge).</li><li><b>Optimistic</b>: read latches down, write latch on the leaf only; restart if unsafe. <b>B-link</b> trees and <b>version checks</b> go further.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 8 learned ================= -->
+<section class="slide" data-title="8 · Learned indexes" data-demo="li">
+<div class="in">
+  <div class="eyebrow"><b>03 · 3 In practice</b> · a CDF curve over sorted keys</div>
+  <h2>An index is a model of where keys are; fit it, then search only its error</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:320px"><label>linear segments <output id="li-sv">4</output></label><input type="range" id="li-s" min="1" max="40" value="4"></div>
+    <div class="ctl" style="max-width:320px"><label>look up key number <output id="li-qv">250</output></label><input type="range" id="li-q" min="0" max="399" value="250"></div>
+  </div>
+  <div class="panel">
+    <svg id="li-svg" viewBox="0 0 1000 320" role="img" aria-label="Sorted keys plotted as a cumulative distribution with a piecewise linear model, its error band, and a lookup"></svg>
+    <div class="formula" id="li-f"></div>
+    <p class="cap" id="li-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Sorted keys → position is the <b>CDF</b>; an index is a <b>model</b> of it.</li><li>A <b>learned index</b> predicts the position, then searches only the <b>error band</b> <span data-tex='\pm e'></span>.</li><li>Cost <span data-tex='\lceil \log_2(2e+1) \rceil'></span> probes; more segments = smaller error, more parameters.</li><li><b>RMI</b>, <b>PGM</b>, <b>RadixSpline</b>; hard parts: <b>inserts</b> and adversarial distributions.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= summary ================= -->
+<section class="slide" data-title="Choosing an index">
+<div class="in">
+  <div class="eyebrow"><b>03 · summary</b> · which structure, when</div>
+  <h2>Choosing an index</h2>
+  <div class="grid g3">
+    <div class="card"><h3>B+ tree</h3><p>The default. Point and range lookups in 3–4 page reads, sorted order for free, updates in place. PostgreSQL, InnoDB, SQL Server, SQLite.</p></div>
+    <div class="card"><h3>Hash index</h3><p>Equality only, about one page read, no ranges. Extendible or linear hashing on disk; cuckoo and open addressing in memory for joins and aggregation (atlas 04).</p></div>
+    <div class="card"><h3>LSM tree</h3><p>Very high write rates: sequential writes and background merges, paid for by compaction and by reads that check several runs. RocksDB, Cassandra, LevelDB.</p></div>
+    <div class="card"><h3>Bloom filters</h3><p>A few bits per key in RAM to skip runs or partitions that can’t contain a key: LSM trees, Parquet, and Bloom joins.</p></div>
+    <div class="card"><h3>Concurrency</h3><p>Latch crabbing, optimistic descent, B-link trees and version-checked optimistic lock coupling let many threads use one tree.</p></div>
+    <div class="card"><h3>Learned indexes</h3><p>For read-mostly sorted data: a few model parameters replace the inner levels. Updates and adversarial distributions are the hard part.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ================= recall ================= -->
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>03 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Why is a cuckoo lookup at most two probes, and what can make an insert fail?</summary><p>A key can only live at T1[h1(k)] or T2[h2(k)]. An insert evicts occupants to their other home; if the chain of evictions loops, the table must grow or pick new hash functions.</p></details>
+    <details><summary>In extendible hashing, when does the directory double, and when does only a bucket split?</summary><p>A full bucket whose local depth equals the global depth forces the directory to double. If its local depth is smaller, several directory entries already point to it, so it splits and only those entries are updated.</p></details>
+    <details><summary>Why does a B+ tree stay balanced?</summary><p>It grows upward: a full node splits and pushes a separator to its parent; only a root split adds a level, and it adds it above every leaf at once.</p></details>
+    <details><summary>Leaf split vs inner split: which key goes up, and is it copied or moved?</summary><p>A leaf split copies the right half’s first key up (it must stay in the leaf, where the data is). An inner split moves its middle key up.</p></details>
+    <details><summary>Why are range scans cheap in a B+ tree?</summary><p>All keys are in the leaves, in order, and leaves are linked: descend once to the start, then follow next pointers.</p></details>
+    <details><summary>With 8 KB pages and 8-byte keys, about how many levels does a billion-row B+ tree need?</summary><p>Fanout is a few hundred (about 350 at 70% full), so 350³ ≈ 43 million and 350⁴ ≈ 15 billion: four levels, of which the top two or three usually sit in the buffer pool.</p></details>
+    <details><summary>Why can an LSM-tree read return “not found” after reading only the newest run?</summary><p>It found a <b>tombstone</b> for that key; newer runs override older ones, so the delete wins without looking further.</p></details>
+    <details><summary>With 10 bits per key and the best k, what false-positive rate do you get, and what does it save?</summary><p>About 1%. A lookup for a missing key over 8 runs wastes about 0.08 disk reads instead of 8.</p></details>
+    <details><summary>What is the difference between pessimistic and optimistic latch crabbing?</summary><p>Pessimistic: take write latches from the root down, releasing ancestors only once a child is safe. Optimistic: take read latches down and a write latch only on the leaf; if the leaf would split, restart pessimistically.</p></details>
+    <details><summary>How does a learned index answer a lookup?</summary><p>A model maps the key to a predicted position; the true position is within the model’s maximum error, so a binary search over that small band finishes the job.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+const fadeIn=(c,el,d=280)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+function BPT(MAX=3){ const T={root:{leaf:true,keys:[],next:null}};
+  T.path=k=>{ const p=[]; let n=T.root; while(true){ p.push(n); if(n.leaf) return p; let i=0; while(i<n.keys.length&&k>=n.keys[i]) i++; n=n.kids[i]; } };
+  T.insert=k=>{ const p=T.path(k), L=p[p.length-1], ev=[]; if(L.keys.includes(k)) return ev; L.keys.push(k); L.keys.sort((a,b)=>a-b);
+    let n=L, d=p.length-1;
+    while(n.keys.length>MAX){ let sep,R;
+      if(n.leaf){ R={leaf:true,keys:n.keys.splice(2),next:n.next}; n.next=R; sep=R.keys[0]; ev.push({t:'leaf',n,R,sep}); }
+      else { const ks=n.keys; sep=ks[2]; R={leaf:false,keys:ks.slice(3),kids:n.kids.slice(3)}; n.keys=ks.slice(0,2); n.kids=n.kids.slice(0,3); ev.push({t:'inner',n,R,sep}); }
+      if(d===0){ T.root={leaf:false,keys:[sep],kids:[n,R]}; ev.push({t:'root'}); return ev; }
+      const P=p[d-1]; const i=P.kids.indexOf(n); P.keys.splice(i,0,sep); P.kids.splice(i+1,0,R); n=P; d--; }
+    return ev; };
+  T.dump=(n=T.root)=>n.leaf?'['+n.keys.join(',')+']':'{'+n.keys.join(',')+' | '+n.kids.map(T.dump).join(' ')+'}';
+  return T; }
+
+/* ======================================================================
+   1 · CUCKOO HASHING
+   ====================================================================== */
+demos.ck=(()=>{ const svg=$('#ck-svg'); let v={}, T; const formula=fmla('ck-f');
+  const H={A:[2,5],B:[4,1],C:[6,5],D:[2,1],E:[6,1],F:[4,1],X:[4,6]};
+  const SX=i=>190+i*96, SY=[64,190], SW=84, SH=56;
+  const COL={A:'var(--data)',B:'var(--net)',C:'var(--llm)',D:'var(--mem)',E:'var(--warn)',F:'var(--cpu)',X:'var(--muted)'};
+  function build(){ svg.innerHTML=''; v={slot:[[],[]]}; T=[Array(8).fill(null),Array(8).fill(null)]; const g=v.g=S('g',{},svg);
+    [['T1','slot = h1(key)'],['T2','slot = h2(key)']].forEach(([n,s],t)=>{ label(g,30,SY[t]+26,n,{size:16,weight:800,fill:'var(--ink)'}); label(g,30,SY[t]+44,s,{size:10});
+      for(let i=0;i<8;i++){ if(t===0) label(g,SX(i)+SW/2,SY[0]-8,String(i),{anchor:'middle',size:10,weight:700}); else label(g,SX(i)+SW/2,SY[1]+SH+16,String(i),{anchor:'middle',size:10,weight:700});
+        v.slot[t].push(box(g,SX(i),SY[t],SW,SH,{rx:7,fill:'var(--surface)',stroke:'var(--line)',sw:1.4})); } });
+    label(g,30,300,'KEYS',{size:10.5,weight:800,fill:'var(--ink)'});
+    'ABCDEF'.split('').forEach((k,i)=>{ const x=100+i*140; S('circle',{cx:x,cy:296,r:12,fill:COL[k]},g); label(g,x,300,k,{anchor:'middle',size:12,weight:800,fill:'#fff'}); label(g,x+18,300,`h1 ${H[k][0]} · h2 ${H[k][1]}`,{size:10.5,weight:600,fill:'var(--ink)'}); });
+    v.keys=S('g',{},g); v.log=S('g',{},g); v.fx=S('g',{},svg); }
+  function paint(){ v.keys.innerHTML=''; for(let t=0;t<2;t++) for(let i=0;i<8;i++){ const k=T[t][i]; if(!k) continue; const cx=SX(i)+SW/2, cy=SY[t]+SH/2; S('circle',{cx,cy,r:17,fill:COL[k]},v.keys); label(v.keys,cx,cy+5,k,{anchor:'middle',size:15,weight:800,fill:'#fff'}); } }
+  const hot=(t,i,col)=>{ const r=v.slot[t][i]; r.setAttribute('stroke',col||'var(--line)'); r.setAttribute('stroke-width',col?3:1.4); };
+  const clearHot=()=>{ for(let t=0;t<2;t++) for(let i=0;i<8;i++) hot(t,i); };
+  function log(lines){ v.log.innerHTML=''; lines.forEach(([t,o],i)=>label(v.log,30,338+i*20,t,{size:12,weight:600,fill:'var(--ink)',...(o||{})})); }
+  const keyXY=k=>[100+'ABCDEF'.indexOf(k)*140,296];
+  async function insert(c,k,max=12){ let cur=k, t=0, from=keyXY(k), kicks=0, chain=[k];
+    for(;;){ const i=H[cur][t]; hot(t,i,'var(--cpu)'); const occ=T[t][i];
+      await chipFly(c,v.fx,cur,[from,[SX(i)+SW/2,SY[t]+SH/2]],COL[cur],520); T[t][i]=cur; paint();
+      if(!occ){ clearHot(); return {kicks,chain}; }
+      kicks++; chain.push(occ); hot(t,i,'var(--bad)'); await c.wait(250);
+      if(kicks>=max){ clearHot(); return {kicks,chain,fail:occ}; }
+      from=[SX(i)+SW/2,SY[t]+SH/2+30]; cur=occ; t=1-t; } }
+  function fast(keys){ for(const k of keys){ let cur=k,t=0; for(let n=0;n<20;n++){ const i=H[cur][t], occ=T[t][i]; T[t][i]=cur; if(!occ) break; cur=occ; t=1-t; } } paint(); }
+  const steps=[
+    {cap:'Two tables and two hash functions. Key k may live in only two places: <b>T1[h1(k)]</b> or <b>T2[h2(k)]</b>. Insert A, B and C: their T1 slots are free. A lookup checks at most those two slots, so it is <b>two probes in the worst case</b>, unlike linear probing (F4), whose probe sequences grow as the table fills. Looking up X: T1[4] holds B, T2[6] is empty, so X is absent.',
+     run:async c=>{ build(); formula(''); for(const k of 'ABC') await insert(c,k); hot(0,4,'var(--cpu)'); hot(1,6,'var(--cpu)'); log([['lookup X: T1[4] = B ≠ X, T2[6] = empty → X is not in the table, 2 probes',{fill:'var(--cpu)'}]]); }},
+    {cap:'Insert D: its T1 slot 2 holds A. Cuckoo hashing, like the bird, <b>kicks the occupant out</b>: D takes slot 2, and A moves to its <b>other</b> home, T2[h2(A)] = T2[5], which is free.',
+     run:async c=>{ build(); fast('ABC'); clearHot(); const r=await insert(c,'D'); log([['D → T1[2], kicks A → T2[5]: '+r.kicks+' kick']]); }},
+    {cap:'Insert E into T1[6], which holds C. C goes to T2[5], which holds A; A goes back to T1[2], which holds D; D goes to T2[1], free. A <b>chain of three kicks</b>. Every key still sits in one of its two homes, so lookups stay at two probes; the cost moved to the insert.',
+     run:async c=>{ build(); fast('ABCD'); const r=await insert(c,'E'); log([['E kicks C → T2[5] kicks A → T1[2] kicks D → T2[1]: '+r.kicks+' kicks',{fill:'var(--ink)'}]]); }},
+    {cap:'Insert F into T1[4]. The kicks go round in a <b>cycle</b>: B, D, A, C, E, B, … Five keys are competing for slots that only four can share, because too many of them have h2 = 1. After a maximum number of kicks the insert gives up: the table is <b>resized or rehashed</b> with new functions. With two tables of single slots this happens above about 50% load; with buckets of 4 slots per position, cuckoo tables run above 90%.',
+     run:async c=>{ build(); fast('ABCDE'); const r=await insert(c,'F',9); log([['kicks: '+r.chain.join(' → '),{fill:'var(--bad)'}],['after 9 kicks, '+r.fail+' still has no home → cycle → grow the table and rehash everything',{fill:'var(--bad)',weight:800}]]);
+       formula(String.raw`\text{lookup}(k) = \big(T_1[h_1(k)] = k\big) \lor \big(T_2[h_2(k)] = k\big) \qquad \text{at most 2 probes, always}`); }},
+  ];
+  return Stepper('ck',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   2 · EXTENDIBLE HASHING
+   ====================================================================== */
+demos.eh=(()=>{ const svg=$('#eh-svg'); let v={}, st; const formula=fmla('eh-f');
+  const CAP=2, BY=i=>34+i*66, DY=i=>40+i*42;
+  const bin=(x,n)=>n?x.toString(2).padStart(n,'0').slice(-n):'';
+  function fresh(){ const A={n:'A',ld:1,keys:[]}, B={n:'B',ld:1,keys:[]}; return {d:1,dir:[A,B],bk:[A,B],next:2}; }
+  function build(){ svg.innerHTML=''; v={}; arrowDef(svg,'eha','var(--muted)'); arrowDef(svg,'ehb','var(--cpu)'); v.g=S('g',{},svg); v.fx=S('g',{},svg); }
+  function paint(hl={}){ const g=v.g; g.innerHTML='';
+    label(g,60,22,'DIRECTORY · global depth d = '+st.d,{size:10.5,weight:800,fill:'var(--mem)'}); label(g,430,22,'BUCKET PAGES · hold 2 keys',{size:10.5,weight:800,fill:'var(--disk)'});
+    const bi=b=>st.bk.indexOf(b);
+    st.dir.forEach((b,i)=>{ const y=DY(i), on=hl.entry===i; box(g,60,y,110,32,{rx:5,fill:on?'var(--cpu-soft)':'var(--mem-soft)',stroke:on?'var(--cpu)':'var(--mem)',sw:on?2.5:1.3}); label(g,115,y+21,'…'+bin(i,st.d),{anchor:'middle',size:13,weight:800,fill:'var(--ink)'});
+      const by=BY(bi(b))+24; line(g,170,y+16,426,by,{col:on?'var(--cpu)':'var(--muted)',w:on?2.2:1.2,arrow:on?'ehb':'eha'}); });
+    st.bk.forEach((b,i)=>{ const y=BY(i), on=hl.bucket===b, nw=hl.fresh&&hl.fresh.includes(b); box(g,430,y,250,48,{rx:7,fill:nw?'var(--ok-soft)':'var(--disk-soft)',stroke:on?'var(--cpu)':nw?'var(--ok)':'var(--disk)',sw:on||nw?2.5:1.4});
+      label(g,442,y+19,'bucket '+b.n,{size:10.5,weight:800,fill:'var(--disk)'}); label(g,442,y+37,'local depth '+b.ld,{size:9.5,weight:600});
+      b.keys.forEach((k,j)=>{ const x=548+j*64; box(g,x,y+8,58,32,{rx:5,fill:'var(--data-soft)',stroke:'var(--data)',sw:1.2}); label(g,x+29,y+22,String(k),{anchor:'middle',size:12,weight:800,fill:'var(--ink)'}); label(g,x+29,y+35,'…'+bin(k,4),{anchor:'middle',size:9,weight:600}); });
+      for(let j=b.keys.length;j<CAP;j++) box(g,548+j*64,y+8,58,32,{rx:5,fill:'var(--surface)',stroke:'var(--line)',sw:1}); });
+    v.L=S('g',{},g); }
+  let lines=[]; const note=(t,o)=>{ lines.push([t,o]); if(lines.length>11) lines.shift(); v.L.innerHTML=''; lines.forEach(([t,o],i)=>label(v.L,705,40+i*24,t,{size:11.5,weight:600,fill:'var(--ink)',...(o||{})})); };
+  async function insert(c,k,anim=true){ for(;;){ const i=k&((1<<st.d)-1), b=st.dir[i];
+      if(anim){ paint({entry:i,bucket:b}); note(`insert ${k} (…${bin(k,4)}) → entry ${bin(i,st.d)} → ${b.n}`,{fill:'var(--cpu)'}); await c.wait(700); }
+      if(b.keys.length<CAP){ b.keys.push(k); if(anim){ paint({bucket:b}); note(`${b.n} has room ✓`,{fill:'var(--ok)'}); } return; }
+      if(b.ld===st.d){ st.dir=st.dir.concat(st.dir); st.d++; if(anim){ note(`${b.n} full, local = global → double, d = ${st.d}`,{fill:'var(--bad)',weight:800}); paint({bucket:b}); await c.wait(800); } }
+      const nb={n:String.fromCharCode(65+st.next++),ld:b.ld+1,keys:[]}; b.ld++; const bit=1<<(b.ld-1);
+      const all=b.keys; b.keys=all.filter(x=>!(x&bit)); nb.keys=all.filter(x=>x&bit); st.bk.splice(st.bk.indexOf(b)+1,0,nb);
+      st.dir=st.dir.map((x,j)=>x===b&&(j&bit)?nb:x);
+      if(anim){ note(`split ${b.n}: hash bit ${b.ld} = 1 → new ${nb.n}`,{fill:'var(--bad)'}); paint({fresh:[b,nb]}); await c.wait(900); } } }
+  const steps=[
+    {cap:'An on-disk hash index. Each <b>bucket</b> is a page; here a page holds 2 keys. A small <b>directory</b> maps the last <i>d</i> bits of a key’s hash to a bucket (d is the <b>global depth</b>). For clarity the hash of a key is the key itself. Insert 4, 9, 6, 15: even hashes go to A, odd ones to B.',
+     run:async c=>{ st=fresh(); build(); lines=[]; paint(); formula(''); for(const k of [4,9,6,15]) await insert(c,k); }},
+    {cap:'Insert 12 (…1100): it belongs in A, which is full. A’s <b>local depth</b> equals the global depth, so no spare directory entry points to A: the directory <b>doubles</b> (each entry is copied, so nothing else moves) and A splits on the next bit. Only bucket A’s page is rewritten; B is untouched even though two entries now point to it.',
+     run:async c=>{ st=fresh(); build(); lines=[]; paint(); for(const k of [4,9,6,15]) await insert(c,k,false); paint(); await insert(c,12); }},
+    {cap:'Insert 3 (…0011): entry 11 points to B, which is full. But B’s local depth (1) is less than d (2): entries 01 and 11 both point to it. So B splits <b>without</b> touching the directory’s size; only the entries for B are re-pointed.',
+     run:async c=>{ st=fresh(); build(); lines=[]; for(const k of [4,9,6,15,12]) await insert(c,k,false); paint(); await insert(c,3); }},
+    {cap:'Insert 7 (…0111) into the full bucket for 11, whose local depth is 2 = d: the directory doubles again, to 8 entries, and only that bucket splits. A lookup is always <b>one directory read plus one bucket page</b>. The directory is tiny (8 bytes per entry), so it stays in memory. <b>Linear hashing</b> grows without a directory, splitting buckets in round-robin order.',
+     run:async c=>{ st=fresh(); build(); lines=[]; for(const k of [4,9,6,15,12,3]) await insert(c,k,false); paint(); await insert(c,7);
+       formula(String.raw`\text{bucket}(k) = \text{dir}\big[\,h(k) \bmod 2^{d}\,\big] \qquad \text{split: } \ell_b \gets \ell_b + 1;\;\; \text{double the directory only if } \ell_b > d`); }},
+  ];
+  return Stepper('eh',steps,()=>{ st=fresh(); build(); lines=[]; paint(); formula(''); }); })();
+
+/* ======================================================================
+   3 · B+ TREE
+   ====================================================================== */
+demos.bt=(()=>{ const svg=$('#bt-svg'); let v={}, T; const formula=fmla('bt-f');
+  const NW=96, NH=34, KW=29;
+  function base(){ T=BPT(3); for(const k of [10,20,30,40,50,60,25,35]) T.insert(k); }
+  function layout(){ const P=new Map(), leaves=[]; let H=0; (function walk(n,d){ H=Math.max(H,d+1); if(n.leaf) leaves.push(n); else n.kids.forEach(k=>walk(k,d+1)); n._d=d; })(T.root,0);
+    const step=Math.min(124,920/leaves.length), Y=d=>H===3?36+d*112:H===2?60+d*150:150;
+    leaves.forEach((l,i)=>P.set(l,{x:500+(i-(leaves.length-1)/2)*step,y:Y(l._d)}));
+    (function pos(n){ if(n.leaf) return P.get(n).x; const xs=n.kids.map(pos); const x=(xs[0]+xs[xs.length-1])/2; P.set(n,{x,y:Y(n._d)}); return x; })(T.root);
+    return {P,leaves}; }
+  function paint(o={}){ svg.innerHTML=''; arrowDef(svg,'bta','var(--muted)'); const g=S('g',{},svg); const {P,leaves}=layout(); v.P=P;
+    for(const [n,p] of P){ if(n.leaf) continue; n.kids.forEach((k,i)=>{ const q=P.get(k); line(g,p.x-NW/2+4+i*KW,p.y+NH,q.x,q.y,{col:o.path&&o.path.includes(k)?'var(--cpu)':'var(--line)',w:o.path&&o.path.includes(k)?2.4:1.3}); }); }
+    leaves.forEach((l,i)=>{ if(i<leaves.length-1){ const a=P.get(l), b=P.get(leaves[i+1]); line(g,a.x+NW/2,a.y+NH/2,b.x-NW/2-2,b.y+NH/2,{col:'var(--muted)',w:1.2,arrow:'bta'}); } });
+    for(const [n,p] of P){ const col=o.col&&o.col.get(n); const x=p.x-NW/2; box(g,x,p.y,NW,NH,{rx:6,fill:n.leaf?'var(--disk-soft)':'var(--mem-soft)',stroke:col||(n.leaf?'var(--disk)':'var(--mem)'),sw:col?3:1.4});
+      for(let i=0;i<3;i++){ const k=n.keys[i]; const kx=x+4+i*KW; const kh=o.keys&&k!=null&&o.keys.has(k)&&n.leaf; box(g,kx,p.y+5,KW-3,NH-10,{rx:3,fill:k==null?'var(--surface)':kh?'var(--ok)':'var(--surface)',stroke:'none'}); if(k!=null) label(g,kx+(KW-3)/2,p.y+22,String(k),{anchor:'middle',size:11.5,weight:800,fill:kh?'#fff':'var(--ink)'}); } }
+    v.fx=S('g',{},svg); v.N=S('g',{},svg); return g; }
+  function notes(lines){ v.N.innerHTML=''; lines.forEach(([t,o],i)=>label(v.N,30,328+i*21,t,{size:12,weight:600,fill:'var(--ink)',...(o||{})})); }
+  async function descend(c,k,txt){ const path=T.path(k), col=new Map(), out=[];
+    for(let i=0;i<path.length;i++){ const n=path[i]; col.set(n,'var(--cpu)');
+      if(!n.leaf){ let j=0; while(j<n.keys.length&&k>=n.keys[j]) j++; out.push(`${n.keys.join(', ')}: ${j===0?k+' < '+n.keys[0]:j===n.keys.length?k+' ≥ '+n.keys[j-1]:n.keys[j-1]+' ≤ '+k+' < '+n.keys[j]} → child ${j}`); }
+      paint({col,path:path.slice(0,i+1)}); notes([[txt,{weight:800,fill:'var(--cpu)'}],...out.slice(-2).map(t=>[t])]); await c.wait(750); }
+    return {path,col,out}; }
+  const ovl=(n,t,col)=>{ const p=v.P.get(n); const g=S('g',{},v.fx); box(g,p.x-NW/2-6,p.y-34,NW+60,24,{rx:6,fill:'var(--surface)',stroke:col,sw:1.6}); label(g,p.x-NW/2,p.y-17,t,{size:11,weight:800,fill:col}); return g; };
+  const steps=[
+    {cap:'A B+ tree with at most <b>3 keys per node</b> (real nodes are pages and hold hundreds). Inner nodes hold only separators and pointers; <b>all keys live in the leaves</b>, sorted and linked left to right. Search for 35: at each node, pick the child whose range contains the key. Every search visits exactly one node per level.',
+     run:async c=>{ base(); formula(''); const r=await descend(c,35,'search 35'); paint({col:r.col,path:r.path,keys:new Set([35])}); notes([['search 35: found in the leaf after 2 node reads',{weight:800,fill:'var(--ok)'}],...r.out.map(t=>[t])]); }},
+    {cap:'Insert 38. Its leaf already holds 30, 35, 40, and four keys don’t fit, so the leaf <b>splits</b> in two, [30, 35] and [38, 40], and the right half’s first key, 38, is <b>copied up</b> into the parent as a new separator. The parent had room, so it stops there.',
+     run:async c=>{ base(); const r=await descend(c,38,'insert 38'); ovl(r.path[r.path.length-1],'30 35 38 40: too full','var(--bad)'); await c.wait(900);
+       const L=r.path[r.path.length-1]; T.insert(38); const R=L.next, col=new Map([[L,'var(--ok)'],[R,'var(--ok)'],[T.root,'var(--cpu)']]); paint({col,keys:new Set([38])}); notes([['leaf split: [30, 35] | [38, 40]; 38 copied up into the root',{weight:800,fill:'var(--ok)'}]]); }},
+    {cap:'Insert 45 and 65: their leaves have room. Insert 75: leaf [50, 60, 65] overflows and splits, sending 65 up. Now the root would hold 30, 38, 50, 65: too many. An <b>inner node split</b> keeps 30, 38 on the left and 65 on the right, and <b>moves</b> 50 up into a brand-new root. The tree grew by one level, at the top, so every leaf is still at the same depth.',
+     run:async c=>{ base(); T.insert(38); paint(); for(const k of [45,65]){ await descend(c,k,'insert '+k); T.insert(k); paint({keys:new Set([k])}); await c.wait(400); }
+       const r=await descend(c,75,'insert 75'); ovl(r.path[1],'50 60 65 75: split','var(--bad)'); await c.wait(800); paint(); ovl(T.root,'30 38 50 65: split too','var(--bad)'); await c.wait(900);
+       T.insert(75); const col=new Map([[T.root,'var(--ok)']]); T.root.kids.forEach(k=>col.set(k,'var(--ok)')); paint({col,keys:new Set([75])}); notes([['root split: 50 moves up into a new root; height 2 → 3',{weight:800,fill:'var(--ok)'}]]); }},
+    {cap:'A <b>range scan</b>, <span class="mono">WHERE key BETWEEN 35 AND 60</span>: descend once to the leaf that would hold 35, then just follow the <b>leaf links</b> to the right, reading keys in order until one passes 60. This is why B+ trees put every key in the leaves, and why they serve ORDER BY and range predicates for free.',
+     run:async c=>{ base(); for(const k of [38,45,65,75]) T.insert(k); const r=await descend(c,35,'range scan 35 … 60'); const got=new Set(); let L=r.path[r.path.length-1]; const col=new Map(r.col);
+       while(L){ col.set(L,'var(--ok)'); let stop=false; for(const k of L.keys){ if(k>60){ stop=true; break; } if(k>=35) got.add(k); } paint({col,keys:got}); notes([['range scan 35 … 60: one descent, then follow leaf links',{weight:800,fill:'var(--cpu)'}],['so far: '+[...got].join(', ')]]); await c.wait(700); if(stop) break; L=L.next; }
+       notes([['result: '+[...got].join(', ')+' · stopped at the first key > 60',{weight:800,fill:'var(--ok)'}]]); }},
+    {cap:'Delete 60. Its leaf becomes [50], below the minimum of 2 keys. The neighbour [65, 75] has none to spare, so the two leaves <b>merge</b> into [50, 65, 75] and the separator 65 is removed from the parent. That parent is now empty, so it <b>borrows</b> through the root from its left sibling: 38 moves up, 50 moves down. Had the sibling been minimal too, they would merge and the tree would lose a level.',
+     run:async c=>{ base(); for(const k of [38,45,65,75]) T.insert(k); const r=await descend(c,60,'delete 60'); ovl(r.path[2],'[50]: under minimum','var(--bad)'); await c.wait(900);
+       const L1={leaf:true,keys:[10,20,25]}, L2={leaf:true,keys:[30,35]}, L3={leaf:true,keys:[38,40,45]}, L4={leaf:true,keys:[50,65,75],next:null}; L1.next=L2; L2.next=L3; L3.next=L4;
+       const I1={leaf:false,keys:[30],kids:[L1,L2]}, I2={leaf:false,keys:[50],kids:[L3,L4]}; T.root={leaf:false,keys:[38],kids:[I1,I2]};
+       paint({col:new Map([[L4,'var(--ok)'],[I2,'var(--ok)'],[T.root,'var(--cpu)'],[I1,'var(--cpu)']])}); notes([['leaves merge: [50] + [65, 75] → [50, 65, 75]; 65 leaves the parent',{weight:800,fill:'var(--ok)'}],['the empty parent borrows: 38 goes up to the root, 50 comes down',{fill:'var(--ink)'}]]);
+       formula(String.raw`\text{every node except the root stays at least half full:}\quad \lceil m/2 \rceil \le \text{children} \le m`); }},
+  ];
+  return Stepper('bt',steps,()=>{ base(); paint(); formula(''); }); })();
+
+/* ======================================================================
+   4 · FANOUT AND HEIGHT
+   ====================================================================== */
+demos.fo=(()=>{ const svg=$('#fo-svg'), fP=$('#fo-p'), fK=$('#fo-k'), fN=$('#fo-n'), fEl=$('#fo-f'), cap=$('#fo-cap');
+  const PG=[4,8,16,32];
+  const human=b=>b<1e6?(b/1e3).toFixed(0)+' KB':b<1e9?(b/1e6).toFixed(b<1e7?1:0)+' MB':b<1e12?(b/1e9).toFixed(b<1e10?1:0)+' GB':(b/1e12).toFixed(1)+' TB';
+  const big=n=>n>=1e12?(n/1e12).toFixed(0)+' trillion':n>=1e9?(n/1e9).toFixed(0)+' billion':n>=1e6?(n/1e6).toFixed(0)+' million':num(n);
+  function draw(){ const P=PG[+fP.value]*1024, K=+fK.value, N=Math.pow(10,+fN.value); $('#fo-pv').textContent=PG[+fP.value]+' KB'; $('#fo-kv').textContent=K+' B'; $('#fo-nv').textContent=big(N);
+    const f=Math.max(2,Math.floor(.7*P/(K+8))); let h=1; while(Math.pow(f,h)<N) h++;
+    svg.innerHTML=''; const g=S('g',{},svg); label(g,30,22,`fanout ≈ 0.7 × ${num(P)} / (${K} + 8) = ${num(f)} entries per page, ${h} level${h>1?'s':''}`,{size:12,weight:800,fill:'var(--ink)'});
+    let cum=0; const RAM=4e9;
+    for(let i=0;i<h;i++){ const nodes=Math.ceil(N/Math.pow(f,h-1-i)/f), bytes=nodes*P; cum+=bytes; const y=42+i*Math.min(56,240/h), w=Math.max(150,Math.min(560,90+Math.log10(nodes)*60)), inRam=cum<=RAM;
+      box(g,330-w/2,y,w,Math.min(42,220/h),{rx:6,fill:i===h-1?'var(--disk-soft)':'var(--mem-soft)',stroke:i===h-1?'var(--disk)':'var(--mem)',sw:1.5});
+      label(g,330,y+Math.min(42,220/h)/2+5,`${i===0?'root':i===h-1?'leaves':'level '+i}: ${num(nodes)} page${nodes>1?'s':''}`,{anchor:'middle',size:11.5,weight:800,fill:'var(--ink)'});
+      label(g,640,y+Math.min(42,220/h)/2+5,human(bytes)+(inRam?' · fits in a 4 GB buffer pool':' · mostly on disk'),{size:11,weight:700,fill:inRam?'var(--ok)':'var(--disk)'}); }
+    const bin=Math.ceil(Math.log2(N)), cached=(()=>{ let c2=0,k=0; for(let i=0;i<h;i++){ c2+=Math.ceil(N/Math.pow(f,h-1-i)/f)*P; if(c2<=RAM) k++; } return k; })();
+    label(g,30,288,`a lookup reads ${h} pages; with the top ${cached} level${cached===1?'':'s'} cached, about ${Math.max(0,h-cached)||'0–1'} disk read${h-cached===1?'':'s'} · a binary tree would need ${bin} levels`,{size:11.5,weight:700,fill:'var(--cpu)'});
+    fEl.innerHTML=tx(String.raw`f \approx \frac{0.7 \cdot \text{page}}{\text{key} + \text{pointer}} = ${f}, \qquad \text{height} = \lceil \log_{f} N \rceil = \lceil \log_{${f}} 10^{${fN.value}} \rceil = ${h}`,true);
+    cap.innerHTML=`A node is a whole page, so it holds hundreds of separators, and each level multiplies the reach by the <b>fanout</b>. With ${PG[+fP.value]} KB pages and ${K}-byte keys, ${big(N)} rows need only <b>${h} levels</b>. The upper levels are a tiny fraction of the tree and stay in the buffer pool, so a point lookup costs about one disk read. Long keys (try 128 B) cut the fanout; that is why engines compress prefixes and keep only the shortest separator that works.`; }
+  [fP,fK,fN].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   5 · LSM TREE
+   ====================================================================== */
+demos.ls=(()=>{ const svg=$('#ls-svg'); let v={}; const formula=fmla('ls-f');
+  const B1=[[7,'a'],[3,'b'],[9,'c'],[1,'d']], B2=[[3,'e'],[5,'f'],[7,'✝'],[8,'g']];
+  const L1=[[2,'p'],[4,'q'],[6,'r'],[7,'s'],[10,'t']];
+  const CW=40;
+  function build(){ svg.innerHTML=''; v={mem:[],wal:[],l0:[],l1:L1.slice()}; arrowDef(svg,'lsa','var(--cpu)'); const g=v.g=S('g',{},svg);
+    label(g,30,22,'MEMORY',{size:10.5,weight:800,fill:'var(--mem)'}); label(g,330,22,'DISK · immutable sorted runs (SSTables)',{size:10.5,weight:800,fill:'var(--disk)'});
+    box(g,30,32,270,110,{rx:8,fill:'var(--mem-soft)',stroke:'var(--mem)',sw:1.5}); label(g,42,50,'MEMTABLE · sorted, holds 4',{size:10,weight:800,fill:'var(--mem)'});
+    box(g,30,160,270,52,{rx:8,fill:'var(--surface)',stroke:'var(--line)',sw:1.2}); label(g,42,177,'WRITE-AHEAD LOG · append only',{size:10,weight:800,fill:'var(--muted)'});
+    label(g,330,48,'L0 · flushed runs, key ranges overlap',{size:10,weight:700,fill:'var(--ink)'}); label(g,330,166,'L1 · one sorted run, 10× bigger',{size:10,weight:700,fill:'var(--ink)'});
+    v.D=S('g',{},g); v.N=S('g',{},g); v.fx=S('g',{},svg); paint(); }
+  function cell(p,x,y,[k,val],o={}){ const tomb=val==='✝'; box(p,x,y,CW-4,34,{rx:4,fill:o.fill||(tomb?'var(--bad-soft)':'var(--data-soft)'),stroke:o.stroke||(tomb?'var(--bad)':'var(--data)'),sw:o.sw||1.1}); label(p,x+(CW-4)/2,y+15,String(k),{anchor:'middle',size:12,weight:800,fill:'var(--ink)'}); label(p,x+(CW-4)/2,y+29,val,{anchor:'middle',size:10,weight:700,fill:tomb?'var(--bad)':'var(--muted)'}); }
+  function run(p,x,y,list,name,o={}){ const g=S('g',{},p); const w=list.length*CW+12; box(g,x,y,w,62,{rx:7,fill:'var(--disk-soft)',stroke:o.hl||'var(--disk)',sw:o.hl?2.6:1.4}); label(g,x+8,y+14,name,{size:9.5,weight:800,fill:'var(--disk)'});
+    const bf=box(g,x+w-52,y+4,46,14,{rx:7,fill:o.bf||'var(--sunk)',stroke:'none'}); label(g,x+w-29,y+14,'bloom',{anchor:'middle',size:8.5,weight:800,fill:o.bf?'#fff':'var(--muted)'});
+    list.forEach((e,i)=>cell(g,x+6+i*CW,y+22,e)); return g; }
+  function paint(o={}){ v.D.innerHTML=''; const D=v.D;
+    [...v.mem].sort((a,b)=>a[0]-b[0]).forEach((e,i)=>cell(D,42+i*CW*1.5,64,e,{fill:o.mem?'var(--cpu-soft)':undefined}));
+    v.wal.forEach((e,i)=>{ box(D,42+i*21,184,18,20,{rx:3,fill:'var(--sunk)',stroke:'var(--muted)',sw:.8}); label(D,51+i*21,198,String(e[0]),{anchor:'middle',size:9,weight:700,fill:'var(--ink)'}); });
+    v.runs=[]; [...v.l0].reverse().forEach((r,i)=>{ v.runs.push(run(D,330+i*190,56,r.list,r.name+(i===0?' · newest':''),(o.run||{})[r.name]||{})); });
+    if(v.l1) v.runs.push(run(D,330,174,v.l1,'L1 run',(o.run||{}).L1||{})); }
+  function note(lines){ v.N.innerHTML=''; lines.forEach(([t,o],i)=>label(v.N,30,268+i*22,t,{size:12,weight:600,fill:'var(--ink)',...(o||{})})); }
+  async function put(c,e){ await chipFly(c,v.fx,(e[1]==='✝'?'del ':'put ')+e[0],[[165,380],[165,194]],e[1]==='✝'?'var(--bad)':'var(--cpu)',380); v.wal.push(e);
+    const old=v.mem.findIndex(x=>x[0]===e[0]); if(old>=0) v.mem.splice(old,1); v.mem.push(e); paint(); await c.wait(120); }
+  async function flush(c,name){ const list=[...v.mem].sort((a,b)=>a[0]-b[0]); paint({mem:true}); await c.wait(300);
+    const ch=chip(v.fx,'flush → '+name,'var(--disk)'); await c.along(700,[[165,90],[420,90]],(x,y)=>mv(ch,x,y)); ch.remove(); v.l0.push({name,list}); v.mem=[]; v.wal=[]; paint(); }
+  const steps=[
+    {cap:'A <b>log-structured merge tree</b> never updates data in place. A write is appended to a <b>write-ahead log</b> (for crash safety) and inserted into the <b>memtable</b>, a sorted structure in RAM such as a skip list. Four puts: 7, 3, 9, 1. No page on disk was read or rewritten.',
+     run:async c=>{ build(); formula(''); for(const e of B1) await put(c,e); note([['writes cost: one sequential log append + one in-memory insert',{fill:'var(--ok)',weight:800}]]); }},
+    {cap:'The memtable is full, so it is written out as an <b>SSTable</b>, a sorted, immutable file, into level 0, in one sequential write. The log can then be dropped. More writes arrive: a new version of 3, key 5, a <b>delete</b> of 7 (written as a <b>tombstone</b>, since the old 7 can’t be erased in place) and 8. Flushed again. L0 runs overlap in key range.',
+     run:async c=>{ build(); for(const e of B1) await put(c,e); await flush(c,'run 1'); for(const e of B2) await put(c,e); await flush(c,'run 2'); note([['each flush: one sequential write of a sorted run',{fill:'var(--ok)'}],['the old 7 (in L1) and the old 3 (in run 1) are now stale but still on disk',{fill:'var(--muted)'}]]); }},
+    {cap:'Reads check from <b>newest to oldest</b>, and stop at the first hit. <span class="mono">get(7)</span>: memtable no; run 2’s Bloom filter says “maybe”, the run has a tombstone for 7, so the answer is “not found” at once. <span class="mono">get(6)</span>: the Bloom filters of runs 2 and 1 say “definitely not”, so those runs are skipped without I/O; L1 has 6. Without the filters, get(6) would read three runs.',
+     run:async c=>{ build(); v.mem=[]; v.wal=[]; v.l0=[{name:'run 1',list:[...B1].sort((a,b)=>a[0]-b[0])},{name:'run 2',list:[...B2].sort((a,b)=>a[0]-b[0])}]; paint();
+       note([['get(7): memtable miss',{fill:'var(--cpu)'}]]); await c.wait(600); paint({run:{'run 2':{hl:'var(--cpu)',bf:'var(--warn)'}}}); note([['get(7): memtable miss → run 2: bloom “maybe” → read → tombstone ✝ → not found',{fill:'var(--bad)',weight:800}]]); await c.wait(1400);
+       paint({run:{'run 2':{bf:'var(--ok)'}}}); note([['get(6): run 2 bloom “no” → skip',{fill:'var(--ok)'}]]); await c.wait(700);
+       paint({run:{'run 2':{bf:'var(--ok)'},'run 1':{bf:'var(--ok)'}}}); note([['get(6): run 2 bloom “no” → skip · run 1 bloom “no” → skip',{fill:'var(--ok)'}]]); await c.wait(700);
+       paint({run:{'run 2':{bf:'var(--ok)'},'run 1':{bf:'var(--ok)'},L1:{hl:'var(--cpu)',bf:'var(--warn)'}}}); note([['get(6): run 2 “no” · run 1 “no” · L1 “maybe” → read → 6 = r ✓',{fill:'var(--ok)',weight:800}],['one disk read instead of three',{fill:'var(--ok)'}]]); }},
+    {cap:'<b>Compaction</b> runs in the background: merge the L0 runs with L1, like the merge step of merge sort, into a new sorted L1 run. Where a key appears several times the <b>newest version wins</b>: 3 = e, not b. Key 7 disappears entirely: the tombstone deleted the old 7, and at the bottom level the tombstone itself can go. Old files are then deleted.',
+     run:async c=>{ build(); v.mem=[]; v.wal=[]; v.l0=[{name:'run 1',list:[...B1].sort((a,b)=>a[0]-b[0])},{name:'run 2',list:[...B2].sort((a,b)=>a[0]-b[0])}]; paint();
+       const all=new Map(); for(const [k,val] of L1) all.set(k,val); for(const [k,val] of [...B1]) all.set(k,val); for(const [k,val] of B2) all.set(k,val);
+       const out=[...all].filter(([k,val])=>val!=='✝').sort((a,b)=>a[0]-b[0]); const g=S('g',{},v.fx); label(g,330,262,'NEW L1 RUN',{size:10,weight:800,fill:'var(--ok)'});
+       for(let i=0;i<out.length;i++){ const e=out[i]; await chipFly(c,v.fx,e[0]+'='+e[1],[[600,150],[352+i*CW,290]],'var(--data)',260); cell(g,334+i*CW,270,e,{stroke:'var(--ok)'}); }
+       note([]); await c.tw(500,u=>v.D.setAttribute('opacity',1-.65*u)); label(g,330,330,'7 dropped (tombstone + old value) · 3 = e kept, 3 = b dropped · runs 1, 2 and the old L1 deleted',{size:11.5,weight:700,fill:'var(--ok)'}); }},
+    {cap:'The bill for fast writes. <b>Write amplification</b>: each entry is rewritten once per level it is merged into. <b>Read amplification</b>: a lookup may check one run per level, and Bloom filters keep most of those checks in memory. <b>Leveling</b> (one run per level, RocksDB’s default) favours reads; <b>tiering</b> (several runs per level, Cassandra) favours writes. A B+ tree sits at the other end: reads touch one path, but every update rewrites a whole page in place.',
+     run:async c=>{ build(); v.l0=[]; v.l1=null; paint(); const g=S('g',{},v.fx);
+       [['L1',10,'10 MB'],['L2',100,'100 MB'],['L3',1000,'1 GB'],['L4',10000,'10 GB']].forEach(([n,s,t],i)=>{ const w=60+Math.log10(s)*150; const y=60+i*44; box(g,330,y,w,34,{rx:6,fill:'var(--disk-soft)',stroke:'var(--disk)',sw:1.4}); label(g,342,y+22,n+' · '+t,{size:12,weight:800,fill:'var(--ink)'}); });
+       label(g,330,250,'each level is T = 10 times larger than the one above',{size:11.5,weight:700,fill:'var(--muted)'});
+       note([['leveling: write amp ≈ T per level, reads check ≤ 1 run per level',{weight:700}],['tiering: write amp ≈ 1 per level, reads check ≤ T runs per level',{weight:700}],['B+ tree: one page rewrite per update, one path per read',{weight:700}]]);
+       formula(String.raw`\text{levels } L = \log_T \frac{N}{\text{memtable}} \qquad \text{write amp}_{\text{leveling}} \approx T \cdot L \qquad \text{runs checked}_{\text{tiering}} \approx T \cdot L`); }},
+  ];
+  return Stepper('ls',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   6 · BLOOM FILTERS FOR LSM READS
+   ====================================================================== */
+demos.bl=(()=>{ const svg=$('#bl-svg'), bI=$('#bl-b'), kI=$('#bl-k'), rI=$('#bl-r'), fEl=$('#bl-f'), cap=$('#bl-cap');
+  const fpr=(b,k)=>Math.pow(1-Math.exp(-k/b),k);
+  const X=b=>70+(b-1)/19*470, Y=p=>30+(-Math.log10(Math.max(p,1e-6)))/6*230;
+  function draw(){ const b=+bI.value, k=+kI.value, r=+rI.value; $('#bl-bv').textContent=b; $('#bl-kv').textContent=k; $('#bl-rv').textContent=r;
+    const kopt=Math.max(1,Math.round(b*Math.LN2)), p=fpr(b,k), po=fpr(b,kopt);
+    svg.innerHTML=''; const g=S('g',{},svg);
+    for(let e=0;e<=6;e++){ const y=Y(Math.pow(10,-e)); line(g,70,y,540,y,{col:'var(--line)',w:1}); label(g,62,y+4,e?'10⁻'+'⁰¹²³⁴⁵⁶'[e]:'1',{anchor:'end',size:10}); }
+    for(let x=1;x<=20;x+=(x<5?1:5)) label(g,X(x),282,String(x),{anchor:'middle',size:10});
+    label(g,305,298,'bits per key',{anchor:'middle',size:10.5,weight:700,fill:'var(--ink)'}); label(g,70,18,'false-positive rate (log scale)',{size:10.5,weight:700,fill:'var(--ink)'});
+    let d1='', d2=''; for(let x=1;x<=20;x+=.25){ d1+=(d1?'L':'M')+X(x)+' '+Y(fpr(x,Math.max(1,Math.round(x*Math.LN2)))); d2+=(d2?'L':'M')+X(x)+' '+Y(fpr(x,k)); }
+    path(g,d1,{col:'var(--ok)',w:2.4}); path(g,d2,{col:'var(--cpu)',w:2,dash:'6 4'});
+    S('circle',{cx:X(b),cy:Y(p),r:7,fill:'var(--cpu)'},g); label(g,X(b)+10,Y(p)-8,(100*p).toPrecision(2)+'%',{size:11.5,weight:800,fill:'var(--cpu)'});
+    label(g,400,46,'— best k for each size',{size:10.5,weight:700,fill:'var(--ok)'}); label(g,400,64,'- - your k = '+k,{size:10.5,weight:700,fill:'var(--cpu)'});
+    const R=S('g',{},g); const rows=[['false-positive rate',(100*p).toPrecision(2)+'%',p>2*po?'var(--bad)':'var(--ok)'],['best k for '+b+' bits/key',kopt+' → '+(100*po).toPrecision(2)+'%','var(--ok)'],['wasted reads per missing key',(r*p).toFixed(r*p<.1?3:2)+' of '+r,'var(--cpu)'],['without filters',r+' reads','var(--bad)'],['RAM for 1 billion keys',(b/8).toFixed(2)+' GB','var(--mem)']];
+    rows.forEach(([n,val,col],i)=>{ label(R,600,40+i*48,n,{size:11,weight:600}); label(R,600,62+i*48,val,{size:17,weight:800,fill:col}); });
+    fEl.innerHTML=tx(String.raw`\varepsilon = \left(1 - e^{-k/b}\right)^{k} = ${p.toPrecision(3)} \qquad k^{*} = b \ln 2 \approx ${(b*Math.LN2).toFixed(1)} \qquad \text{wasted reads} = r \cdot \varepsilon = ${(r*p).toFixed(3)}`,true);
+    cap.innerHTML=`Each sorted run keeps a Bloom filter in memory (F4 builds one bit by bit). A lookup for a key that is <b>not</b> in a run reads that run only on a false positive. With <b>${b} bits per key</b> and k = ${k}, that happens ${(100*p).toPrecision(2)}% of the time, so a miss across <b>${r} runs</b> costs about ${(r*p).toFixed(2)} disk reads instead of ${r}. Each extra bit per key cuts the rate by roughly a factor 1.6; about 10 bits gives 1%. Too many or too few hash functions waste the bits. Monkey (2017) goes further: give deeper, larger levels fewer bits per key and shallow levels more, for the same memory.`; }
+  [bI,kI,rI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   7 · LATCH CRABBING
+   ====================================================================== */
+demos.lc=(()=>{ const svg=$('#lc-svg'); let v={}; const formula=fmla('lc-f');
+  const N={R:{x:500,y:30,k:[30]},I1:{x:270,y:118,k:[10,20]},I2:{x:730,y:118,k:[40,50]},L1:{x:110,y:206,k:[3,7]},L2:{x:270,y:206,k:[12,15]},L3:{x:430,y:206,k:[22,25,28]},L4:{x:590,y:206,k:[33,36]},L5:{x:750,y:206,k:[44]},L6:{x:900,y:206,k:[52,58]}};
+  const E=[['R','I1'],['R','I2'],['I1','L1'],['I1','L2'],['I1','L3'],['I2','L4'],['I2','L5'],['I2','L6']];
+  const TC={T1:'var(--net)',T2:'var(--cpu)'};
+  function build(){ svg.innerHTML=''; v={lat:{},box:{},log:[]}; const g=v.g=S('g',{},svg);
+    E.forEach(([a,b])=>line(g,N[a].x,N[a].y+32,N[b].x,N[b].y,{col:'var(--line)',w:1.3}));
+    for(const id in N){ const n=N[id], leaf=id[0]==='L'; v.box[id]=box(g,n.x-48,n.y,96,32,{rx:6,fill:leaf?'var(--disk-soft)':'var(--mem-soft)',stroke:leaf?'var(--disk)':'var(--mem)',sw:1.4});
+      for(let i=0;i<3;i++){ const k=n.k[i]; box(g,n.x-44+i*29,n.y+5,26,22,{rx:3,fill:'var(--surface)',stroke:'none'}); if(k!=null) label(g,n.x-31+i*29,n.y+21,String(k),{anchor:'middle',size:11,weight:800,fill:'var(--ink)'}); } }
+    v.B=S('g',{},g); v.L=S('g',{},g); v.fx=S('g',{},svg); }
+  function badges(){ v.B.innerHTML=''; for(const id in v.lat){ v.lat[id].forEach((l,i)=>{ const n=N[id]; const x=n.x+50, y=n.y+2+i*16; box(v.B,x,y,l.wait?62:42,14,{rx:7,fill:l.wait?'var(--surface)':TC[l.t],stroke:TC[l.t],sw:1.2}); label(v.B,x+(l.wait?31:21),y+11,l.t+' '+l.m+(l.wait?' wait':''),{anchor:'middle',size:9,weight:800,fill:l.wait?TC[l.t]:'#fff'}); }); }
+    for(const id in N){ const held=(v.lat[id]||[]).filter(l=>!l.wait); v.box[id].setAttribute('stroke-width',held.length?3:1.4); if(held.length) v.box[id].setAttribute('stroke',TC[held[held.length-1].t]); else v.box[id].setAttribute('stroke',id[0]==='L'?'var(--disk)':'var(--mem)'); } }
+  const say=(t,o)=>{ v.log.push([t,o]); if(v.log.length>4) v.log.shift(); v.L.innerHTML=''; v.log.forEach(([t,o],i)=>label(v.L,30,276+i*22,t,{size:12,weight:600,fill:'var(--ink)',...(o||{})})); };
+  async function take(c,t,id,m,txt){ (v.lat[id]=v.lat[id]||[]).push({t,m}); badges(); say(`${t}: ${m === 'W' ? 'write' : 'read'}-latch ${id}${txt?' · '+txt:''}`,{fill:TC[t]}); await c.wait(650); }
+  async function drop(c,t,ids,txt){ for(const id of ids) v.lat[id]=(v.lat[id]||[]).filter(l=>l.t!==t); badges(); say(`${t}: release ${ids.join(', ')}${txt?' · '+txt:''}`,{fill:'var(--muted)'}); await c.wait(450); }
+  const steps=[
+    {cap:'Many threads use one tree. Thread T2 is splitting leaf 22-25-28 and moving keys to a new page while thread T1 reads that leaf: T1 can miss a key that is half moved, or follow a pointer to a page that is being rewritten. Each node therefore has a <b>latch</b>, a short-lived read/write lock that protects the bytes of one page (F6). Latches are not transaction locks (atlas 11): they last microseconds and never wait for a user.',
+     run:async c=>{ build(); formula(''); v.lat={L3:[{t:'T2',m:'W'}]}; badges(); say('T2 is splitting L3 (holds its write latch)',{fill:TC.T2}); await c.wait(500); v.lat.L3.push({t:'T1',m:'R',wait:true}); badges(); say('T1 wants to read L3 → must wait until T2 releases it',{fill:TC.T1}); }},
+    {cap:'<b>Crabbing</b> for a reader, <span class="mono">search 36</span>: read-latch the root, read-latch the child, and only then release the parent, like a crab that always keeps one leg on the ground. At most two latches at a time, and the thread is never on a page that nobody protects.',
+     run:async c=>{ build(); await take(c,'T1','R','R'); await take(c,'T1','I2','R','36 < 40'); await drop(c,'T1',['R'],'child is latched'); await take(c,'T1','L4','R'); await drop(c,'T1',['I2']); say('T1: found 36 in L4',{fill:'var(--ok)',weight:800}); await c.wait(400); await drop(c,'T1',['L4']); }},
+    {cap:'A writer, <span class="mono">insert 26</span>, may split nodes all the way up, so it write-latches on the way down. At each child it asks: is this node <b>safe</b>, that is, can it absorb a change without splitting? I1 has room, so the root can be released. Leaf L3 is full, not safe, so I1 stays latched until the split is done. Meanwhile T1 waits at the root.',
+     run:async c=>{ build(); await take(c,'T2','R','W'); v.lat.R.push({t:'T1',m:'R',wait:true}); badges(); say('T1 wants to read the root → waits behind T2',{fill:TC.T1}); await c.wait(500);
+       await take(c,'T2','I1','W','26 ≥ 20'); await drop(c,'T2',['R'],'I1 is safe: it has room for a separator'); v.lat.R=[{t:'T1',m:'R'}]; badges(); say('T1 gets the root',{fill:TC.T1}); await c.wait(400);
+       await take(c,'T2','L3','W','full → not safe, keep I1'); say('T2 splits L3 and adds a separator to I1',{fill:'var(--bad)',weight:800}); await c.wait(800); await drop(c,'T2',['I1','L3'],'done'); }},
+    {cap:'Taking a <b>write latch on the root</b> for every insert serializes all writers on one page, though most inserts never split anything. The <b>optimistic</b> version (Bayer and Schkolnick): descend with read latches like a reader and write-latch only the leaf. If the leaf is safe, insert; root and inner nodes were only read-latched, so readers and other writers flow past. If the leaf would split, release everything and restart pessimistically.',
+     run:async c=>{ build(); await take(c,'T2','R','R','optimistic: read latches on the way down'); await take(c,'T1','R','R','shared: no waiting'); await take(c,'T2','I1','R'); await drop(c,'T2',['R']); await take(c,'T2','L2','W','12-15 has room → safe');
+       await drop(c,'T1',['R']); say('T2: insert 13 into L2 · nothing above the leaf was write-latched',{fill:'var(--ok)',weight:800}); await c.wait(600); await drop(c,'T2',['I1','L2']);
+       formula(String.raw`\text{safe}(n) \iff \begin{cases} |n| < \text{max} & \text{insert} \\ |n| > \text{min} & \text{delete} \end{cases} \qquad \text{release all ancestors once a safe node is latched}`); }},
+    {cap:'Modern engines go further. <b>B-link trees</b> (Lehman and Yao) add a right-sibling pointer to every node, so a reader that lands on a node just split can follow the link instead of restarting. <b>Optimistic lock coupling</b> (used in LeanStore and Umbra) takes no latch at all to read: it records each node’s version number, reads, and checks the version is unchanged; if a writer bumped it, the reader restarts. Readers then write nothing to shared memory, so they don’t ping-pong cache lines between cores.',
+     run:async c=>{ build(); formula(''); const g=S('g',{},v.fx); const ver={R:41,I1:17,I2:9,L1:3,L2:8,L3:12,L4:5,L5:2,L6:6};
+       for(const id in N){ label(g,N[id].x,N[id].y+46,'v'+ver[id],{anchor:'middle',size:10,weight:800,fill:'var(--warn)'}); }
+       say('T1 reads R (v41), I2 (v9), L4 (v5) without latching; checks the versions after each read',{fill:TC.T1}); await c.wait(900);
+       say('versions unchanged → the reads were consistent ✓',{fill:'var(--ok)',weight:800}); await c.wait(700);
+       say('if T2 had split L4 meanwhile, its version would be v6 → T1 restarts',{fill:'var(--bad)'}); }},
+  ];
+  return Stepper('lc',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   8 · LEARNED INDEXES
+   ====================================================================== */
+demos.li=(()=>{ const svg=$('#li-svg'), sI=$('#li-s'), qI=$('#li-q'), fEl=$('#li-f'), cap=$('#li-cap');
+  const n=400, r=rng(21); const K=[]; for(let i=0;i<n;i++){ const u=r(); let x; if(u<.45) x=1500+900*(r()+r()+r()-1.5); else if(u<.8) x=5200+500*(r()+r()-1); else x=7000+2800*r(); K.push(Math.round(Math.max(0,Math.min(9999,x)))); }
+  K.sort((a,b)=>a-b);
+  const X=k=>60+k/10000*600, Y=p=>290-p/(n-1)*260;
+  function model(S){ const segs=[]; for(let s=0;s<S;s++){ const a=Math.floor(s*n/S), b=Math.max(a,Math.floor((s+1)*n/S)-1); const ka=K[a], kb=K[b]; const slope=kb>ka?(b-a)/(kb-ka):0; let err=0;
+      for(let i=a;i<=b;i++){ err=Math.max(err,Math.abs(a+slope*(K[i]-ka)-i)); } segs.push({a,b,ka,kb,slope,err:Math.ceil(err)}); } return segs; }
+  function draw(){ const NS2=+sI.value, q=+qI.value; $('#li-sv').textContent=NS2; $('#li-qv').textContent=q;
+    const segs=model(NS2), E=Math.max(...segs.map(s=>s.err)); const key=K[q]; const sg=segs.find(s=>key<=s.kb)||segs[segs.length-1]; const pred=Math.round(sg.a+sg.slope*(key-sg.ka));
+    svg.innerHTML=''; const g=S('g',{},svg);
+    line(g,60,290,660,290,{col:'var(--line)',w:1.2}); line(g,60,30,60,290,{col:'var(--line)',w:1.2}); label(g,660,282,'key value →',{anchor:'end',size:10.5,weight:700,fill:'var(--ink)'}); label(g,64,22,'position in the sorted array',{size:10.5,weight:700,fill:'var(--ink)'});
+    [0,2500,5000,7500,10000].forEach(k=>label(g,X(k),304,String(k),{anchor:'middle',size:9.5})); [0,100,200,300,399].forEach(p=>label(g,54,Y(p)+4,String(p),{anchor:'end',size:9.5}));
+    segs.forEach(s=>{ const x1=X(s.ka), x2=X(s.kb), y1=s.a, y2=s.a+s.slope*(s.kb-s.ka); path(g,`M${x1} ${Y(y1+E)} L${x2} ${Y(y2+E)} L${x2} ${Y(y2-E)} L${x1} ${Y(y1-E)} Z`,{col:'none',fill:'var(--llm-soft)',w:0}); });
+    K.forEach((k,i)=>S('circle',{cx:X(k),cy:Y(i),r:1.8,fill:'var(--data)'},g));
+    segs.forEach(s=>line(g,X(s.ka),Y(s.a),X(s.kb),Y(s.a+s.slope*(s.kb-s.ka)),{col:'var(--cpu)',w:2.2}));
+    line(g,X(key),290,X(key),Y(pred),{col:'var(--ink)',w:1.2,dash:'3 3'}); line(g,X(key),Y(pred),60,Y(pred),{col:'var(--ink)',w:1.2,dash:'3 3'});
+    box(g,54,Y(Math.min(n-1,pred+E)),12,Math.max(2,Y(Math.max(0,pred-E))-Y(Math.min(n-1,pred+E))),{rx:3,fill:'var(--llm)',stroke:'none'});
+    S('circle',{cx:X(key),cy:Y(q),r:5,fill:'var(--ok)',stroke:'#fff','stroke-width':1.5},g);
+    const probes=Math.ceil(Math.log2(2*E+1)), bs=Math.ceil(Math.log2(n));
+    const R=S('g',{},g); R.innerHTML=''; [['lookup key',String(key),'var(--ink)'],['model predicts position',pred+'  (true '+q+')','var(--cpu)'],['max error, all keys','± '+E,'var(--llm)'],['search in the band',probes+' probes','var(--ok)'],['binary search instead',bs+' probes','var(--muted)'],['model size',NS2*16+' bytes','var(--mem)']].forEach(([a,b,col],i)=>{ label(R,700,40+i*44,a,{size:11,weight:600}); label(R,700,60+i*44,b,{size:15,weight:800,fill:col}); });
+    fEl.innerHTML=tx(String.raw`\text{pos}(k) \approx F(k)\cdot N \approx a_s + b_s\,(k - k_s) \qquad \text{true position} \in [\hat p - e,\ \hat p + e],\; e = ${E} \;\Rightarrow\; \lceil \log_2(2e+1) \rceil = ${probes} \text{ probes}`,true);
+    cap.innerHTML=`Plot the sorted keys: x is the key, y its position. That curve is the <b>cumulative distribution</b> F of the keys, and a B+ tree is one way to evaluate it. Kraska et al. (2018) replace it with a <b>model</b>: here ${NS2} straight line${NS2>1?'s':''}, with a worst-case error of ±${E} positions. A lookup computes the prediction, then binary-searches only the shaded band. More segments mean a smaller band and more parameters; the paper stacks small models in a <b>recursive model index</b>. Real indexes like PGM and RadixSpline give guaranteed error bounds; inserts and adversarial key distributions remain the hard part.`; }
+  [sI,qI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>

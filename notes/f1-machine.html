@@ -1,0 +1,1119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F1 · How a computer runs a program</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<!-- ================= title ================= -->
+<section class="slide" data-title="F1 · How a computer runs a program">
+<div class="in chapter">
+  <div class="eyebrow"><b>Foundations F1</b> · the cornerstone track · week 1</div>
+  <h1>How a computer<br>runs a program</h1>
+  <p class="lede">Before the database engine: what is actually inside the machine, and how much each part costs. Bytes and types, the CPU's pipeline, caches and locality, many cores, and the storage devices underneath. Each idea comes back later as a design choice in a database: row vs column stores, vectorized execution, latch design, B+trees vs LSM trees, async I/O.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · The map</h3><p>The boxes and how far apart they are, from L1 to the SSD.</p></div>
+    <div class="card"><h3>2 · Bytes</h3><p>Integers, endianness, strings, floats, alignment and padding.</p></div>
+    <div class="card"><h3>3 · The CPU</h3><p>Fetch, decode, execute; the pipeline; branch prediction.</p></div>
+    <div class="card"><h3>4 · Caches</h3><p>Cache lines, locality, and why traversal order changes everything.</p></div>
+    <div class="card"><h3>5 · Many cores</h3><p>SIMD, cache coherence, false sharing and NUMA.</p></div>
+    <div class="card"><h3>6 · Storage</h3><p>Disks, flash and erase blocks, NVMe queues and Little's law.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--cpu)"></i>compute · cores, ALUs, instructions</span>
+    <span><i style="background:var(--mem)"></i>memory · RAM, caches</span>
+    <span><i style="background:var(--disk)"></i>storage · SSD, HDD</span>
+    <span><i style="background:var(--net)"></i>interconnect, network</span>
+    <span><i style="background:var(--data)"></i>data values</span>
+  </div>
+  <p class="lede" style="font-size:14px">← → to move. The speed menu at the bottom right changes every animation. Sources: <i>Computer Systems: A Programmer's Perspective</i> (Bryant, O'Hallaron), Drepper's <i>What Every Programmer Should Know About Memory</i>, and CMU 15-445/721.</p>
+</div>
+</section>
+
+<!-- ================= 1 map ================= -->
+<section class="slide" data-title="1 · The machine, and how far apart its boxes are" data-demo="mh">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 1 The map</b> · the memory hierarchy</div>
+  <h2>One load instruction, and how far it may have to travel</h2>
+  <div class="panel">
+    <svg id="mh-svg" viewBox="0 0 1000 470" role="img" aria-label="A CPU package with four cores, their L1 and L2 caches, a shared L3, RAM, an NVMe SSD and a network card"></svg>
+    <div class="formula" id="mh-f" hidden></div>
+    <p class="cap" id="mh-cap"></p>
+    <div class="ctrls"><button class="btn" id="mh-prev">← Previous</button><button class="btn" id="mh-next">Next →</button><button class="btn" id="mh-auto">▶ Auto</button><button class="btn" id="mh-re">↺ Replay step</button><span class="cnt" id="mh-n"></span></div>
+  </div>
+  <div class="panel">
+    <h3>The numbers to remember</h3>
+    <div class="lat" id="mh-lat"></div>
+    <p style="font-size:12.5px;color:var(--muted)">Typical orders of magnitude for a 3 GHz server; bars are on a log scale. The last column stretches 1 ns into 1 second so the gaps feel real.</p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Memory hierarchy</b>: small and fast at the top (registers, L1), big and slow at the bottom (RAM, SSD).</li><li>Each level down costs roughly <b>10–1000×</b> more time: about 1 ns → 100 ns → 100 µs.</li><li>Data moves up in <b>cache lines</b> of 64 bytes, never one value at a time.</li><li>A <b>miss</b> at one level means asking the next one down. The goal: a high <b>hit rate</b> near the top.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 2 bytes ================= -->
+<section class="slide" data-title="2 · Everything is bytes" data-demo="by">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 2 Bytes</b> · integers, endianness, strings</div>
+  <h2>Memory is one long row of numbered bytes. Types are only a way of reading them.</h2>
+  <div class="panel">
+    <svg id="by-svg" viewBox="0 0 1000 330" role="img" aria-label="Sixteen bytes of memory with addresses, filling with an integer, a negative integer and a string"></svg>
+    <div class="formula" id="by-f" hidden></div>
+    <p class="cap" id="by-cap"></p>
+    <div class="ctrls"><button class="btn" id="by-prev">← Previous</button><button class="btn" id="by-next">Next →</button><button class="btn" id="by-auto">▶ Auto</button><button class="btn" id="by-re">↺ Replay step</button><span class="cnt" id="by-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Memory is one long array of <b>bytes</b>, each with an <b>address</b>.</li><li><b>Little-endian</b> stores the <b>least significant byte first</b>; networks use <b>big-endian</b>.</li><li><b>Two's complement</b>: the top bit counts as negative, so −1 is all ones (<span class='mono'>FF FF FF FF</span>).</li><li><b>UTF-8</b>: one character takes 1–4 bytes, so length in characters ≠ length in bytes.</li><li>The <b>type</b> is not stored with the bytes. The program, or the database <b>catalog</b>, decides how to read them.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 3 floats ================= -->
+<section class="slide" data-title="3 · Floating-point numbers" data-demo="fl">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 2 Bytes</b> · IEEE 754 floating point</div>
+  <h2>A float is a sign, an exponent and a fraction, and most decimals don't fit exactly</h2>
+  <div class="ctrls" id="fl-pre"></div>
+  <div class="panel">
+    <svg id="fl-svg" viewBox="0 0 1000 190" role="img" aria-label="The 32 bits of a float split into sign, exponent and fraction"></svg>
+    <div class="formula" id="fl-f"></div>
+    <p class="cap" id="fl-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Why 0.1 + 0.2 ≠ 0.3</h3><p id="fl-sum"></p></div>
+    <div class="card"><h3>What databases do about it</h3><p>Money and exact quantities use <span class="mono">DECIMAL</span> / <span class="mono">NUMERIC</span>: digits stored in base 10, exact but slower. <span class="mono">REAL</span> and <span class="mono">DOUBLE</span> are fast hardware floats, fine for measurements. An equality test like <span class="mono">WHERE price = 0.3</span> on a float column can quietly match nothing.</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>A float is <span data-tex='\text{sign} \times 1.\text{fraction} \times 2^{\text{exponent}}'></span>: 1 + 8 + 23 bits (a double: 1 + 11 + 52).</li><li>Most decimals, like 0.1, have <b>no exact binary form</b>, so they are <b>rounded</b>.</li><li><b>float</b> keeps about <b>7</b> significant digits, <b>double</b> about <b>16</b>.</li><li>Never compare floats with <b>=</b>. Use <b>DECIMAL</b> for money.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 4 alignment ================= -->
+<section class="slide" data-title="4 · Alignment and padding" data-demo="al">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 2 Bytes</b> · alignment, padding, and why column order changes the size of a row</div>
+  <h2>Each field starts at a multiple of its own size, so the order of fields changes the size</h2>
+  <div class="ctrls"><button class="btn on" id="al-a">Declared order</button><button class="btn" id="al-b">Largest first</button></div>
+  <div class="split">
+    <div class="panel"><svg id="al-svg" viewBox="0 0 640 380" role="img" aria-label="A record laid out in 8-byte words, with padding bytes"></svg></div>
+    <div class="panel">
+      <pre class="sql" id="al-code"></pre>
+      <div class="formula" data-tex="\text{offset}_k = \left\lceil \frac{\text{end}_{k-1}}{a_k} \right\rceil \cdot a_k \qquad \text{size} = \left\lceil \frac{\text{end}_{\text{last}}}{a_{\max}} \right\rceil \cdot a_{\max}"></div>
+      <div class="stats"><div class="stat"><span class="k">record size</span><span class="v" id="al-size"></span></div><div class="stat"><span class="k">padding</span><span class="v" id="al-pad"></span></div><div class="stat"><span class="k">rows per 8 KB page</span><span class="v" id="al-rows"></span></div></div>
+      <p class="cap" id="al-cap"></p>
+    </div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Alignment</b>: a field of size <span data-tex='n'></span> starts at an offset that is a multiple of <span data-tex='n'></span>.</li><li>The gaps are <b>padding</b>; the record size rounds up to its largest alignment.</li><li>Put <b>wide fields first</b> to remove padding: smaller rows, more rows per <b>page</b> and per <b>cache line</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 5 fetch decode execute ================= -->
+<section class="slide" data-title="5 · Fetch, decode, execute" data-demo="fd">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 3 The CPU</b> · the instruction cycle</div>
+  <h2>A program is data in memory, and the CPU walks through it one instruction at a time</h2>
+  <div class="panel">
+    <svg id="fd-svg" viewBox="0 0 1000 420" role="img" aria-label="RAM holding a small loop and an array, and a CPU with program counter, instruction register, decoder, ALU and registers"></svg>
+    <p class="cap" id="fd-cap"></p>
+    <div class="ctrls"><button class="btn" id="fd-prev">← Previous</button><button class="btn" id="fd-next">Next →</button><button class="btn" id="fd-auto">▶ Auto</button><button class="btn" id="fd-re">↺ Replay step</button><span class="cnt" id="fd-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>The <b>PC</b> (program counter) holds the address of the <b>next instruction</b>.</li><li>Every instruction goes through <b>fetch → decode → execute → write back</b>.</li><li><b>Registers</b> are the core's fastest storage; the <b>ALU</b> does the arithmetic and comparisons.</li><li>A <b>loop</b> is just a <b>branch</b> that overwrites the PC with an earlier address.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 6 pipeline ================= -->
+<section class="slide" data-title="6 · The pipeline" data-demo="pl">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 3 The CPU</b> · pipelining, an assembly line for instructions</div>
+  <h2>Five stages, five instructions in flight at once</h2>
+  <div class="ctrls"><button class="btn" id="pl-seq">One at a time</button><button class="btn on" id="pl-pipe">Pipelined</button><button class="btn" id="pl-play">▶ Play</button></div>
+  <div class="panel">
+    <svg id="pl-svg" viewBox="0 0 1000 400" role="img" aria-label="Five pipeline stages and a chart of instructions over clock cycles"></svg>
+    <div class="formula" data-tex="T_{\text{one at a time}} = n\,k \qquad T_{\text{pipelined}} = k + (n-1) \qquad (n = 6 \text{ instructions},\; k = 5 \text{ stages})"></div>
+    <p class="cap" id="pl-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Pipelining</b> is an assembly line: different instructions sit in different <b>stages</b> at the same time.</li><li>It doesn't make one instruction faster; it raises <b>throughput</b> to about <b>one instruction per cycle</b>.</li><li>Modern cores add <b>superscalar</b> (several per cycle) and <b>out-of-order</b> execution.</li><li>Anything that stops the line, a <b>stall</b>, wastes every stage behind it.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 7 branch prediction ================= -->
+<section class="slide" data-title="7 · Branch prediction" data-demo="bp">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 3 The CPU</b> · branches, guesses and pipeline flushes</div>
+  <h2>The same loop, several times faster on sorted data</h2>
+  <div class="ctrls"><button class="btn on" id="bp-rand">Random data</button><button class="btn" id="bp-sort">Sorted data</button><button class="btn" id="bp-play">▶ Play</button></div>
+  <div class="split">
+    <div class="panel"><svg id="bp-svg" viewBox="0 0 640 400" role="img" aria-label="Data values, a two-bit branch predictor and a pipeline that flushes on a wrong guess"></svg><p class="cap" id="bp-cap"></p></div>
+    <div class="panel">
+      <pre class="sql">for x in data:
+    if x &gt;= 128:      <span style="color:var(--muted)"># a branch</span>
+        sum += x</pre>
+      <div class="stats"><div class="stat"><span class="k">values</span><span class="v" id="bp-k"></span></div><div class="stat"><span class="k">wrong guesses</span><span class="v" id="bp-m"></span></div><div class="stat"><span class="k">cycles</span><span class="v" id="bp-c"></span></div></div>
+      <div class="formula" id="bp-f"></div>
+      <p style="font-size:13.5px;color:var(--muted)">The predictor here is a 2-bit counter: it changes its guess only after two wrong guesses in a row. A wrong guess throws away about 15 cycles of work already in the pipeline. Database engines avoid this with <b>branch-free</b> code: <span class="mono">sum += x * (x &gt;= 128)</span> has no branch to mispredict.</p>
+    </div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>At a <b>branch</b> the CPU <b>guesses</b> the direction and keeps working on the guess (<b>speculation</b>).</li><li>A wrong guess is a <b>misprediction</b>: a <b>flush</b> of about 15–20 cycles of work.</li><li><b>Predictable</b> branches (loops, sorted data) are almost free; <b>random</b> ones are expensive.</li><li>The fix: <b>branch-free</b> code (arithmetic, masks), as vectorized database engines do.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 8 cache lines ================= -->
+<section class="slide" data-title="8 · Cache lines and locality" data-demo="cl">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 4 Caches</b> · memory moves in 64-byte lines</div>
+  <h2>Read one integer, and the 15 next to it come along for free</h2>
+  <div class="ctrls" id="cl-pat"></div>
+  <div class="panel">
+    <svg id="cl-svg" viewBox="0 0 1000 360" role="img" aria-label="An array in RAM as eight 64-byte lines, and a cache that holds three lines"></svg>
+    <p class="cap" id="cl-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>Cost of this access pattern</h3><div class="formula" id="cl-f"></div></div>
+    <div class="panel"><h3>All patterns, 32 reads each</h3><div class="bars wide" id="cl-bars"></div></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Spatial locality</b>: you will soon use the neighbours of what you just used, so fetching a 64-byte line pays off.</li><li><b>Temporal locality</b>: you will soon reuse what you just used, so keeping it cached pays off.</li><li><b>Sequential</b> access is cheap (the <b>prefetcher</b> helps); <b>random</b> access and <b>pointer chasing</b> are expensive.</li><li>Average time <span data-tex='\bar t = h\,t_{\text{hit}} + (1-h)\,t_{\text{miss}}'></span>: a small drop in hit rate <span data-tex='h'></span> costs a lot.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 9 matrix ================= -->
+<section class="slide" data-title="9 · Row order vs column order" data-demo="mx">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 4 Caches</b> · the idea behind row stores and column stores</div>
+  <h2>The same 64 additions: 16 misses one way, 64 the other</h2>
+  <div class="ctrls"><button class="btn" id="mx-row">▶ Row by row</button><button class="btn" id="mx-col">▶ Column by column</button></div>
+  <div class="split">
+    <div class="panel"><svg id="mx-svg" viewBox="0 0 640 430" role="img" aria-label="An 8 by 8 matrix stored row by row, read in two orders"></svg></div>
+    <div class="panel">
+      <pre class="sql" id="mx-code"></pre>
+      <div class="stats"><div class="stat"><span class="k">reads</span><span class="v" id="mx-r">0</span></div><div class="stat"><span class="k">misses</span><span class="v" id="mx-m">0</span></div><div class="stat"><span class="k">time</span><span class="v" id="mx-t">0 ns</span></div></div>
+      <div class="formula" data-tex="\text{misses}_{\text{row}} \approx \frac{N^2}{B} \qquad \text{misses}_{\text{column}} \approx N^2"></div><p style="font-size:13px;color:var(--muted)"><span data-tex="N"></span>: matrix side, <span data-tex="B"></span>: values per cache line (4 here, 16 for real int32 lines).</p>
+      <p class="cap" id="mx-cap"></p>
+    </div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Read data <b>in the order it is stored</b>.</li><li>Row order over a row-major matrix: <span data-tex='N^2/B'></span> misses; column order: <span data-tex='N^2'></span>.</li><li><b>Row store</b>: good for whole rows (transactions, <b>OLTP</b>). <b>Column store</b>: good for a few columns over many rows (analytics, <b>OLAP</b>).</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 10 SIMD ================= -->
+<section class="slide" data-title="10 · SIMD: one instruction, eight values" data-demo="sd">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 5 Many cores</b> · single instruction, multiple data</div>
+  <h2>One instruction can add eight numbers, or test eight rows</h2>
+  <div class="panel">
+    <svg id="sd-svg" viewBox="0 0 1000 400" role="img" aria-label="Scalar addition one value at a time, then a 256-bit register adding eight lanes at once"></svg>
+    <div class="formula" id="sd-f" hidden></div>
+    <p class="cap" id="sd-cap"></p>
+    <div class="ctrls"><button class="btn" id="sd-prev">← Previous</button><button class="btn" id="sd-next">Next →</button><button class="btn" id="sd-auto">▶ Auto</button><button class="btn" id="sd-re">↺ Replay step</button><span class="cnt" id="sd-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>SIMD</b> (single instruction, multiple data): one instruction works on a whole register of <b>lanes</b>.</li><li>AVX2: 256 bits = 8 × int32. AVX-512: 16 lanes.</li><li>A SIMD <b>compare</b> gives a <b>bit mask</b> → a <b>selection vector</b>, with no branches.</li><li><b>Vectorized</b> engines process <b>batches</b> of about 1–2 thousand values to use this.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 11 coherence ================= -->
+<section class="slide" data-title="11 · Cache coherence" data-demo="co">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 5 Many cores</b> · keeping private caches in agreement (MESI)</div>
+  <h2>Two cores, two copies of one line. A write must kill the other copy.</h2>
+  <div class="panel">
+    <svg id="co-svg" viewBox="0 0 1000 400" role="img" aria-label="Two cores with private L1 caches holding copies of a line, a shared L3 and RAM"></svg>
+    <p class="cap" id="co-cap"></p>
+    <div class="ctrls"><button class="btn" id="co-prev">← Previous</button><button class="btn" id="co-next">Next →</button><button class="btn" id="co-auto">▶ Auto</button><button class="btn" id="co-re">↺ Replay step</button><span class="cnt" id="co-n"></span></div>
+  </div>
+  <div class="legend"><span><b class="mono">M</b> modified: only copy, changed</span><span><b class="mono">E</b> exclusive: only copy, clean</span><span><b class="mono">S</b> shared: other cores may hold it</span><span><b class="mono">I</b> invalid: must fetch again</span></div>
+  <div class="mem"><h3>Remember</h3><ul><li>Each core has <b>private caches</b>, so the same line can be copied in several places.</li><li><b>MESI</b>: Modified, Exclusive, Shared, Invalid.</li><li>A <b>write</b> must first <b>invalidate</b> every other copy.</li><li><b>Reading shared data is cheap; writing shared data is expensive.</b></li></ul></div>
+</div>
+</section>
+
+<!-- ================= 12 false sharing ================= -->
+<section class="slide" data-title="12 · False sharing" data-demo="fs">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 5 Many cores</b> · when two threads fight over data they don't share</div>
+  <h2>Two threads, two separate counters, one cache line: a tug of war</h2>
+  <div class="ctrls"><button class="btn on" id="fs-same">Counters side by side</button><button class="btn" id="fs-pad">Padded to 64 bytes</button><button class="btn" id="fs-play">▶ Run</button></div>
+  <div class="panel">
+    <svg id="fs-svg" viewBox="0 0 1000 330" role="img" aria-label="Two cores incrementing their own counters while a cache line moves between them"></svg>
+    <p class="cap" id="fs-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>Increments in the same time window</h3><div class="bars" id="fs-bars"></div></div>
+    <div class="card"><h3>Where databases meet this</h3><p>Per-thread statistics counters, latch words packed next to hot data, and lock tables are all classic false-sharing traps. The fix is to give each thread's hot data its own cache line (<span class="mono">alignas(64)</span>), or to keep per-thread copies and merge them later.</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Coherence works <b>per cache line</b> (64 bytes), not per variable.</li><li><b>False sharing</b>: different variables, same line, written by different cores → the line <b>ping-pongs</b>.</li><li>The fix: <b>pad or align</b> hot per-thread data to 64 bytes, or keep <b>per-thread copies</b> and merge them later.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 13 NUMA ================= -->
+<section class="slide" data-title="13 · NUMA" data-demo="nu">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 5 Many cores</b> · non-uniform memory access</div>
+  <h2>On a two-socket server, half the RAM is farther away</h2>
+  <div class="panel">
+    <svg id="nu-svg" viewBox="0 0 1000 380" role="img" aria-label="Two CPU sockets, each with its own RAM, joined by an interconnect"></svg>
+    <p class="cap" id="nu-cap"></p>
+    <div class="ctrls"><button class="btn" id="nu-prev">← Previous</button><button class="btn" id="nu-next">Next →</button><button class="btn" id="nu-auto">▶ Auto</button><button class="btn" id="nu-re">↺ Replay step</button><span class="cnt" id="nu-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>NUMA</b>: each socket has its own <b>local</b> RAM; the other socket's RAM is <b>remote</b>, about 1.5× slower.</li><li><b>First touch</b>: a page lives on the socket of the thread that first wrote it.</li><li><b>NUMA-aware</b> engines spread data over both sockets and give each thread <b>local</b> work (<b>morsels</b>).</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 14 HDD ================= -->
+<section class="slide" data-title="14 · The hard disk" data-demo="hd">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 6 Storage</b> · spinning platters and a moving arm</div>
+  <h2>A disk can read 200 MB/s in a line, or about 100 random pages per second</h2>
+  <div class="ctrls"><button class="btn" id="hd-rand">▶ 6 random pages</button><button class="btn" id="hd-seq">▶ 6 pages in a row</button></div>
+  <div class="split">
+    <div class="panel"><svg id="hd-svg" viewBox="0 0 560 420" role="img" aria-label="A disk platter with tracks and a read head on an arm"></svg></div>
+    <div class="panel">
+      <div class="formula" data-tex="t_{\text{read}} = t_{\text{seek}} + t_{\text{rotation}} + t_{\text{transfer}}"></div><div class="formula" data-tex="\bar t_{\text{rotation}} \approx \tfrac{1}{2}\cdot\tfrac{60\,\text{s}}{7200} \approx 4.2\,\text{ms} \qquad \bar t_{\text{seek}} \approx 4\text{–}9\,\text{ms}"></div>
+      <div class="stats"><div class="stat"><span class="k">seek</span><span class="v" id="hd-s">0 ms</span></div><div class="stat"><span class="k">rotation</span><span class="v" id="hd-r">0 ms</span></div><div class="stat"><span class="k">transfer</span><span class="v" id="hd-x">0 ms</span></div><div class="stat"><span class="k">total</span><span class="v" id="hd-t">0 ms</span></div></div>
+      <p class="cap" id="hd-cap"></p>
+      <p style="font-size:13.5px;color:var(--muted)">This is why classic databases were designed around disks: B+trees with wide nodes so a lookup needs only 3–4 reads, logs written sequentially, and query optimizers that count page reads.</p>
+    </div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Disk time = <b>seek + rotation + transfer</b>; seek and rotation take milliseconds.</li><li><b>Sequential</b> reads are fast (hundreds of MB/s); <b>random</b> reads are slow (about 100–200 per second).</li><li>Classic database design comes from this: <b>B+trees</b> with few reads per lookup, <b>sequential logs</b>, optimizers that count page reads.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 15 SSD ================= -->
+<section class="slide" data-title="15 · Flash: pages, blocks and write amplification" data-demo="ss">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 6 Storage</b> · how an SSD really writes</div>
+  <h2>Flash can't overwrite a page, it can only erase a whole block</h2>
+  <div class="panel">
+    <svg id="ss-svg" viewBox="0 0 1000 400" role="img" aria-label="Three flash blocks of eight pages each, and the drive's mapping table"></svg>
+    <div class="formula" id="ss-f" hidden></div>
+    <p class="cap" id="ss-cap"></p>
+    <div class="ctrls"><button class="btn" id="ss-prev">← Previous</button><button class="btn" id="ss-next">Next →</button><button class="btn" id="ss-auto">▶ Auto</button><button class="btn" id="ss-re">↺ Replay step</button><span class="cnt" id="ss-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Flash: <b>read and write a page</b>, but <b>erase a whole block</b>. No overwriting in place.</li><li>An update goes to a <b>new page</b>; the old one becomes <b>stale</b>; the <b>FTL</b> remaps the address.</li><li><b>Garbage collection</b> copies valid pages before erasing: <b>write amplification</b>.</li><li>Prefer <b>sequential, large writes</b>: logs and <b>LSM trees</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= 16 NVMe ================= -->
+<section class="slide" data-title="16 · NVMe queues and Little's law" data-demo="nv">
+<div class="in">
+  <div class="eyebrow"><b>F1 · 6 Storage</b> · an SSD is many chips working in parallel</div>
+  <h2>One read at a time wastes most of an SSD</h2>
+  <div class="ctrls"><div class="ctl" style="max-width:420px"><label>requests in flight (queue depth) <output id="nv-qv">1</output></label><input type="range" id="nv-q" min="1" max="32" value="1"></div></div>
+  <div class="panel">
+    <svg id="nv-svg" viewBox="0 0 1000 300" role="img" aria-label="A submission queue feeding eight flash dies, and a completion queue"></svg>
+    <p class="cap" id="nv-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>Little's law</h3><div class="formula" data-tex="L = \lambda\, W \quad\Longrightarrow\quad \lambda = \frac{L}{W}"></div><div class="formula" id="nv-f"></div><p style="font-size:13.5px;color:var(--muted)"><span data-tex="L"></span>: requests in flight, <span data-tex="\lambda"></span>: requests finished per second, <span data-tex="W"></span>: time each one takes. It holds for any stable queue: SSDs, thread pools, web servers, checkout lines.</p></div>
+    <div class="panel"><h3>Throughput and latency</h3><div class="bars wide" id="nv-bars"></div><p style="font-size:13.5px;color:var(--muted)">Past 8 requests in flight every die is busy: throughput stops growing and requests just wait longer. This is why engines use asynchronous I/O (io_uring) and prefetch many pages at once.</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>An SSD has many <b>parallel dies</b>; one request at a time leaves most of them idle.</li><li><b>Queue depth</b> = requests in flight. <b>NVMe</b> offers many deep queues.</li><li><b>Little's law</b>: <span data-tex='L = \lambda W'></span>. In flight = throughput × latency.</li><li>Past saturation, more requests in flight only add <b>latency</b>.</li></ul></div>
+</div>
+</section>
+
+<!-- ================= summary ================= -->
+<section class="slide" data-title="What this explains in a database">
+<div class="in">
+  <div class="eyebrow"><b>F1 · summary</b> · every idea here returns as a design decision</div>
+  <h2>What each part of the machine explains in a database</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Bytes and types</h3><p>A row on a page is just bytes; the <b>catalog</b> (schema) says how to read them. Column order changes row size through padding. Money uses <span class="mono">DECIMAL</span>.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlas 02 storage</p></div>
+    <div class="card"><h3>Pipeline and branches</h3><p>Interpreting one row at a time is full of unpredictable branches. <b>Vectorized</b> and <b>compiled</b> engines (DuckDB, HyPer) exist to keep the pipeline full.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlas 04 execution</p></div>
+    <div class="card"><h3>Caches and locality</h3><p><b>Column stores</b> read only the columns a query needs, contiguously. Hash joins <b>partition</b> data to fit in cache. B+tree nodes are sized to cache lines or pages.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlases 02, 03, 06</p></div>
+    <div class="card"><h3>SIMD</h3><p>Filters and aggregates process 8–16 values per instruction; selection vectors come from SIMD compare masks.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlas 04 execution</p></div>
+    <div class="card"><h3>Coherence, false sharing, NUMA</h3><p><b>Latches</b> are designed to avoid cache-line ping-pong; <b>morsel-driven</b> parallelism (HyPer, 2014) keeps each thread on data in its own socket's RAM.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlases 03, 04 · F6</p></div>
+    <div class="card"><h3>Disks, flash and queues</h3><p><b>B+trees</b> (few random reads) vs <b>LSM trees</b> (sequential writes, low write amplification); write-ahead logs; asynchronous I/O to fill an SSD's queues.</p><p class="mono" style="font-size:12px;color:var(--muted)">→ atlases 02, 03, 11</p></div>
+  </div>
+  <div class="panel"><h3>Five numbers to know by heart</h3><div class="lat" id="sum-lat"></div></div>
+</div>
+</section>
+
+<!-- ================= recall ================= -->
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>F1 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>How many times slower is a RAM access than an L1 hit, roughly? And an SSD read than a RAM access?</summary><p>About 100× (1 ns vs 100 ns), then about 1000× again (100 ns vs 100 µs). Each step down the hierarchy costs two to three orders of magnitude.</p></details>
+    <details><summary>On a little-endian machine, which byte of the int <span class="mono">0x000F4240</span> is stored at the lowest address?</summary><p><span class="mono">0x40</span>, the least significant byte. The bytes in memory read <span class="mono">40 42 0F 00</span>.</p></details>
+    <details><summary>Why can reordering a table's columns make it smaller on disk?</summary><p>Each field must start at a multiple of its own alignment, so a 1-byte column before an 8-byte column wastes 7 bytes of padding. Placing wide fields first removes most padding.</p></details>
+    <details><summary>A 5-stage pipeline runs 1000 instructions. About how many cycles, and why not 5000?</summary><p>About <span data-tex="5 + 999 = 1004"></span>. After the pipeline fills, one instruction finishes every cycle because the stages work on different instructions at the same time.</p></details>
+    <details><summary>Why is <span class="mono">if (x &gt;= 128)</span> over random data slow, and what are two fixes?</summary><p>The branch predictor is wrong about half the time and each mistake flushes ~15 cycles of work. Fixes: sort the data, or make it branch-free (arithmetic or SIMD masks).</p></details>
+    <details><summary>Summing an <span data-tex="N \times N"></span> matrix stored row by row: why is column order slow?</summary><p>Each read lands on a different cache line, and by the time the loop comes back to that line it has been evicted, so every read misses: about <span data-tex="N^2"></span> misses instead of <span data-tex="N^2/B"></span>.</p></details>
+    <details><summary>Two threads each update their own counter, yet the program gets slower with two threads. What is happening?</summary><p>False sharing: both counters sit in the same 64-byte line, so each write invalidates the other core's copy and the line bounces between cores. Pad each counter to its own line.</p></details>
+    <details><summary>Why does an SSD write more bytes to flash than the host asked it to?</summary><p>Flash can't overwrite pages in place and erases whole blocks. Garbage collection copies still-valid pages out of a block before erasing it, and those copies are extra writes: write amplification.</p></details>
+    <details><summary>An SSD takes 80 µs per read. With one read in flight, what throughput do you get? With 8?</summary><p>By Little's law <span data-tex="\lambda = L/W"></span>: 1 / 80 µs = 12,500 reads/s; with 8 in flight, 100,000 reads/s, if the drive has 8 dies working in parallel.</p></details>
+  </div>
+</div>
+</section>
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* ======================================================================
+   shared: latency table
+   ====================================================================== */
+const human=s=>{ const t=s*1e9; if(t<60) return (t<10?t.toFixed(1):fmt(t))+' s'; if(t<3600) return (t/60).toFixed(1)+' min'; if(t<86400) return (t/3600).toFixed(1)+' hours'; if(t<86400*60) return (t/86400).toFixed(1)+' days'; return (t/86400/30).toFixed(0)+' months'; };
+const dur=s=>s<1e-6?(s*1e9).toFixed(s<1e-8?1:0)+' ns':s<1e-3?(s*1e6).toFixed(0)+' µs':(s*1e3).toFixed(0)+' ms';
+function latTable(el,rows,on){ const lo=Math.log10(5e-10), hi=Math.log10(2e-2);
+  el.innerHTML=rows.map(([k,n,s,c,sz])=>`<div class="r${on===k?' on':''}" data-k="${k}"><span>${n}${sz?` <span style="color:var(--muted)">· ${sz}</span>`:''}</span><span><span class="t" style="display:block;width:${Math.max(2,(Math.log10(s)-lo)/(hi-lo)*100)}%;background:${c}"></span></span><span>${dur(s)}</span><span class="h">${human(s)}</span></div>`).join(''); }
+const LAT=[['l1','L1 cache',1.3e-9,'var(--mem)','48 KB / core'],['l2','L2 cache',4.7e-9,'var(--mem)','2 MB / core'],['l3','L3 cache',17e-9,'var(--mem)','32 MB shared'],['ram','RAM',100e-9,'var(--mem)','64 GB'],['ssd','NVMe SSD read',100e-6,'var(--disk)','2 TB'],['net','network round trip, same data centre',500e-6,'var(--net)',''],['hdd','hard disk random read',8e-3,'var(--disk)','16 TB']];
+latTable($('#sum-lat'),LAT.filter(r=>['l1','l3','ram','ssd','hdd'].includes(r[0])).map(r=>[r[0],r[1],r[2],r[3],'']));
+
+/* ======================================================================
+   1 · THE MAP
+   ====================================================================== */
+demos.mh=(()=>{ const svg=$('#mh-svg'); const v={}; const fEl=$('#mh-f');
+  const formula=src=>{ fEl.hidden=!src; fEl.innerHTML=src?tx(src,true):''; };
+  const LV={ l1:{p:[[102,95],[102,140]],cyc:4,s:1.3e-9}, l2:{p:[[102,95],[102,140],[102,193]],cyc:14,s:4.7e-9}, l3:{p:[[102,95],[102,140],[102,193],[102,268]],cyc:50,s:17e-9},
+    ram:{p:[[102,95],[102,140],[102,193],[102,268],[495,268],[495,320],[668,320],[668,91],[837,91]],cyc:300,s:100e-9},
+    ssd:{p:[[102,95],[102,140],[102,193],[102,268],[175,268],[175,320],[175,368],[678,368],[678,255],[837,255]],cyc:300000,s:100e-6} };
+  const ORDER=['l1','l2','l3','ram','ssd'];
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.lv={};
+    box(g,16,16,640,340,{stroke:'var(--cpu)'}); label(g,30,36,'CPU PACKAGE · 3 GHz · 3 cycles per nanosecond',{fill:'var(--cpu)',weight:700,ls:'.05em'});
+    for(let i=0;i<4;i++){ const x=30+i*155, y=46; box(g,x,y,145,184,{fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.2}); label(g,x+10,y+18,'core '+i,{fill:'var(--cpu)',weight:700});
+      const rg=box(g,x+10,y+28,125,30,{rx:5,stroke:'var(--cpu)',sw:1}); if(i===0) v.reg0=rg; label(g,x+72,y+48,'registers',{anchor:'middle',fill:'var(--ink)',size:11});
+      const l1=box(g,x+10,y+72,125,44,{rx:5,fill:'var(--mem-soft)',stroke:'var(--mem)',sw:1.2}); label(g,x+72,y+92,'L1',{anchor:'middle',fill:'var(--ink)',weight:700,size:12}); label(g,x+72,y+107,'48 KB',{anchor:'middle',size:10.5});
+      const l2=box(g,x+10,y+124,125,50,{rx:5,fill:'var(--mem-soft)',stroke:'var(--mem)',sw:1.2}); label(g,x+72,y+146,'L2',{anchor:'middle',fill:'var(--ink)',weight:700,size:12}); label(g,x+72,y+162,'2 MB',{anchor:'middle',size:10.5});
+      if(i===0){ v.lv.l1=l1; v.lv.l2=l2; } }
+    v.lv.l3=box(g,30,246,610,44,{rx:6,fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,335,273,'L3 · 32 MB · shared by all cores',{anchor:'middle',fill:'var(--ink)',weight:600,size:12});
+    box(g,30,302,290,38,{rx:6,stroke:'var(--net)'}); label(g,175,325,'PCIe lanes',{anchor:'middle',fill:'var(--net)',size:11.5,weight:600});
+    box(g,350,302,290,38,{rx:6,stroke:'var(--mem)'}); label(g,495,325,'memory controller',{anchor:'middle',fill:'var(--mem)',size:11.5,weight:600});
+    v.lv.ram=box(g,690,16,294,150,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,704,36,'RAM · 64 GB (DRAM)',{fill:'var(--mem)',weight:700,ls:'.04em'});
+    for(let k=0;k<4;k++) box(g,704+k*70,50,60,100,{rx:4,stroke:'var(--mem)',sw:1});
+    v.lv.ssd=box(g,690,200,294,110,{fill:'var(--disk-soft)',stroke:'var(--disk)'}); label(g,704,220,'NVMe SSD · 2 TB',{fill:'var(--disk)',weight:700,ls:'.04em'}); label(g,704,238,'flash chips, kept even when power is off',{size:10.5});
+    for(let k=0;k<6;k++) box(g,704+k*46,250,38,46,{rx:3,stroke:'var(--disk)',sw:1});
+    box(g,690,340,294,64,{fill:'var(--net-soft)',stroke:'var(--net)'}); label(g,704,362,'network card',{fill:'var(--net)',weight:700,ls:'.04em'}); label(g,704,382,'to other machines',{size:10.5});
+    const w={fill:'none','stroke-width':2.5};
+    S('path',{d:'M640 321 H668 V91 H690',stroke:'var(--mem)',...w},g); S('path',{d:'M175 340 V368 H678 V255 H690 M678 368 V372 H690',stroke:'var(--net)',...w},g);
+    v.cyc=label(g,30,410,'',{fill:'var(--ink)',weight:700,size:22}); v.tm=label(g,30,436,'',{size:12.5,fill:'var(--ink)'}); v.hu=label(g,30,458,'',{size:12}); v.st=label(g,380,410,'',{size:13,weight:700});
+    v.fx=S('g',{},svg); }
+  function clear(){ v.fx.innerHTML=''; v.reg0.setAttribute('stroke','var(--cpu)'); v.reg0.setAttribute('stroke-width',1); for(const k of ORDER){ v.lv[k].setAttribute('stroke-width',k==='ssd'||k==='ram'||k==='l3'?1.5:1.2); v.lv[k].setAttribute('stroke',k==='ssd'?'var(--disk)':'var(--mem)'); } v.cyc.textContent=''; v.tm.textContent=''; v.hu.textContent=''; v.st.textContent=''; }
+  async function trip(c,lv){ clear(); const L=LV[lv]; const d=S('circle',{r:8,fill:'var(--cpu)'},v.fx);
+    v.st.textContent='core 0 runs: load x'; v.st.setAttribute('fill','var(--cpu)');
+    const idx=ORDER.indexOf(lv);
+    await c.along(500+idx*250,L.p,(x,y)=>{ d.setAttribute('cx',x); d.setAttribute('cy',y); });
+    for(let k=0;k<idx;k++){ v.lv[ORDER[k]].setAttribute('stroke','var(--bad)'); v.lv[ORDER[k]].setAttribute('stroke-width',3); }
+    const hit=v.lv[lv]; hit.setAttribute('stroke','var(--ok)'); hit.setAttribute('stroke-width',3.5);
+    v.st.textContent=idx?`missed ${idx} level${idx>1?'s':''} · found in ${lv==='ssd'?'the SSD':lv.toUpperCase()}`:'found in L1'; v.st.setAttribute('fill','var(--ink)');
+    await c.tw(lv==='ssd'?1600:700,k=>{ const cy=Math.round(L.cyc*k); v.cyc.textContent=fmt(cy)+' cycles'; v.tm.textContent='≈ '+dur(L.s*k||1e-10); v.hu.textContent='if 1 ns were 1 second: '+human(Math.max(L.s*k,1e-10)); });
+    const ln=box(v.fx,0,0,46,16,{rx:3,fill:'var(--data)',stroke:'none'});
+    const back=[...L.p].reverse(); await c.along(400+idx*150,back,(x,y)=>{ ln.setAttribute('x',x-23); ln.setAttribute('y',y-8); }); d.remove(); ln.remove(); v.reg0.setAttribute('stroke','var(--ok)'); v.reg0.setAttribute('stroke-width',3); }
+  const steps=[
+    {cap:"<b>The map.</b> One CPU package with four cores. Each core has its own tiny, fast caches (<b>L1</b>, <b>L2</b>); all cores share a bigger <b>L3</b>. Outside the chip: <b>RAM</b> through the memory controller, and the <b>SSD</b> and network card through PCIe. Colours: orange computes, teal holds memory, indigo stores, blue connects.",
+     run:async c=>{ clear(); formula(''); }},
+    {cap:"Core 0 executes <span class='mono'>load x</span>. The value is first looked up in <b>L1</b>. Found: about 4 cycles, roughly 1 ns. Most loads in a well-written program end here.",
+     run:async c=>{ formula(''); await trip(c,'l1'); }},
+    {cap:"Not in L1, but in <b>L2</b>: about 14 cycles. Still fast, and still private to this core.",
+     run:async c=>{ await trip(c,'l2'); }},
+    {cap:"Not in L1 or L2, but in the shared <b>L3</b>: about 50 cycles. The core can sometimes do other work while it waits, but not much.",
+     run:async c=>{ await trip(c,'l3'); }},
+    {cap:"Missed all three caches: the request leaves the chip to <b>RAM</b>. About 100 ns, 300 cycles in which the core could have run hundreds of instructions. What comes back is a whole 64-byte <b>cache line</b> (purple), copied into L3, L2 and L1 on the way.",
+     run:async c=>{ await trip(c,'ram'); }},
+    {cap:"The data isn't in RAM at all; it lives on the <b>SSD</b>. A read takes about 100 µs: 300,000 cycles. Stretched to human time, an L1 hit is one second and this is <b>more than a day</b>. Databases are, to a large extent, machines for avoiding this trip.",
+     run:async c=>{ await trip(c,'ssd'); }},
+    {cap:"The rule of the hierarchy: each level down is <b>bigger</b> and <b>slower</b>, by 10 to 1000×. What matters is how often you fall through, which is why every later idea in this atlas (locality, row vs column layout, buffer pools) is about keeping the data you need near the top.",
+     run:async c=>{ clear(); formula(String.raw`\bar{t} = t_{L1} + m_{L1}\big(t_{L2} + m_{L2}\,(t_{L3} + m_{L3}\,t_{RAM})\big) \;=\; 1.3 + 0.05\big(4.7 + 0.3\,(17 + 0.2 \cdot 100)\big) \approx 2.1\ \text{ns}`);
+       v.st.textContent='m = miss rate at each level (here 5%, 30%, 20%)'; v.st.setAttribute('fill','var(--muted)'); }},
+  ];
+  const st=Stepper('mh',steps,()=>{ build(); formula(''); });
+  latTable($('#mh-lat'),LAT);
+  return st; })();
+
+/* ======================================================================
+   2 · BYTES
+   ====================================================================== */
+demos.by=(()=>{ const svg=$('#by-svg'); const v={}; const fEl=$('#by-f');
+  const formula=src=>{ fEl.hidden=!src; fEl.innerHTML=src?tx(src,true):''; };
+  const X=i=>40+i*58, hx=b=>b.toString(16).toUpperCase().padStart(2,'0');
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.cells=[];
+    label(g,40,22,'MEMORY · one byte per box, numbered by address',{fill:'var(--mem)',weight:700,ls:'.05em'});
+    for(let i=0;i<16;i++){ label(g,X(i)+27,48,'0x'+(0x1000+i).toString(16).toUpperCase(),{anchor:'middle',size:9.5});
+      const r=box(g,X(i),56,54,54,{rx:5,fill:'var(--sunk)',stroke:'none'}); const t=label(g,X(i)+27,89,'00',{anchor:'middle',size:16,weight:600,fill:'var(--muted)'}); v.cells.push({r,t,val:0}); }
+    v.ann=S('g',{},g);
+    v.bits=S('g',{},g); v.bl=label(v.bits,500,186,'',{anchor:'middle',size:12.5,fill:'var(--ink)',weight:600}); v.bc=[];
+    for(let j=0;j<8;j++){ const x=290+j*54; const r=box(v.bits,x,198,48,48,{rx:5,fill:'var(--surface)',stroke:'var(--mem)'}); const t=label(v.bits,x+24,229,'0',{anchor:'middle',size:18,weight:700,fill:'var(--ink)'}); label(v.bits,x+24,266,String(2**(7-j)),{anchor:'middle',size:10.5}); v.bc.push({r,t}); }
+    label(v.bits,500,292,'each box is one bit; the number under it is what that bit is worth when it is 1',{anchor:'middle',size:11});
+    v.alt=S('g',{opacity:0},g); }
+  function setByte(i,b,col){ const c=v.cells[i]; c.val=b; c.t.textContent=hx(b); c.t.setAttribute('fill','var(--ink)'); c.r.setAttribute('fill',col); }
+  function bitsOf(i){ const b=v.cells[i].val; v.bl.textContent=`byte at 0x${(0x1000+i).toString(16).toUpperCase()} = 0x${hx(b)} = ${b}`;
+    v.bc.forEach((e,j)=>{ const on=(b>>(7-j))&1; e.t.textContent=on; e.r.setAttribute('fill',on?'var(--mem-soft)':'var(--surface)'); }); }
+  function bracket(i0,i1,text,col,y=124){ const x0=X(i0), x1=X(i1)+54; S('path',{d:`M${x0} ${y} V${y+8} H${x1} V${y}`,fill:'none',stroke:col,'stroke-width':2},v.ann); return label(v.ann,(x0+x1)/2,y+26,text,{anchor:'middle',size:11.5,fill:col,weight:600}); }
+  async function write(c,i0,bytes,col){ for(let k=0;k<bytes.length;k++){ setByte(i0+k,bytes[k],col); v.cells[i0+k].r.setAttribute('opacity',0); await c.tw(160,u=>v.cells[i0+k].r.setAttribute('opacity',u)); } }
+  const steps=[
+    {cap:"<b>Memory is one long row of bytes</b>, each with a number: its <b>address</b>. A byte is 8 bits, so it holds one of 256 values, written here in hexadecimal (00 to FF). Memory has no idea what the bytes mean.",
+     run:async c=>{ formula(''); bitsOf(0); }},
+    {cap:"Store the 32-bit integer 1,000,000 at <span class='mono'>0x1000</span>. In hex it is <span class='mono'>0x000F4240</span>: four bytes. x86 and ARM are <b>little-endian</b>: the <i>least</i> significant byte goes at the lowest address, so memory reads <span class='mono'>40 42 0F 00</span>.",
+     run:async c=>{ formula(String.raw`v = \sum_{i=0}^{31} b_i\, 2^{i} \qquad 1{,}000{,}000 = \texttt{0x000F4240} = \texttt{0x0F}\cdot 2^{16} + \texttt{0x42}\cdot 2^{8} + \texttt{0x40}`);
+       await write(c,0,[0x40,0x42,0x0F,0x00],'var(--data-soft)'); bracket(0,3,'int32 = 1,000,000','var(--data)'); bitsOf(0); }},
+    {cap:"A <b>big-endian</b> machine stores the same number the other way round. Networks and many file formats use big-endian (\"network order\"), so code that reads files or packets must convert. Same number, different bytes.",
+     run:async c=>{ formula(String.raw`\texttt{0x000F4240}:\quad \text{little-endian } \texttt{40 42 0F 00} \qquad \text{big-endian } \texttt{00 0F 42 40}`);
+       v.alt.innerHTML=''; v.bits.setAttribute('opacity',0); label(v.alt,290,190,'big-endian would store:',{size:12,fill:'var(--ink)',weight:600});
+       [0x00,0x0F,0x42,0x40].forEach((b,k)=>{ box(v.alt,290+k*58,200,54,54,{rx:5,fill:'var(--warn-soft)',stroke:'none'}); label(v.alt,317+k*58,233,hx(b),{anchor:'middle',size:16,weight:600,fill:'var(--ink)'}); });
+       await c.tw(400,u=>v.alt.setAttribute('opacity',u)); }},
+    {cap:"Store −2 at <span class='mono'>0x1004</span>. Negative integers use <b>two's complement</b>: the top bit counts as <i>minus</i> "+tx('2^{31}')+". −2 becomes <span class='mono'>0xFFFFFFFE</span>, stored as <span class='mono'>FE FF FF FF</span>. The same adder circuit then works for positive and negative numbers.",
+     run:async c=>{ formula(String.raw`v = -b_{31}\,2^{31} + \sum_{i=0}^{30} b_i\, 2^{i} \qquad \texttt{0xFFFFFFFE} = -2^{31} + (2^{31} - 2) = -2`);
+       v.alt.setAttribute('opacity',0); v.bits.setAttribute('opacity',1); await write(c,4,[0xFE,0xFF,0xFF,0xFF],'var(--cpu-soft)'); bracket(4,7,'int32 = −2','var(--cpu)'); bitsOf(4); }},
+    {cap:"Store the string <span class='mono'>\"café\"</span> at <span class='mono'>0x1008</span>. In UTF-8, plain letters take one byte, but <b>é</b> takes two (<span class='mono'>C3 A9</span>). So this 4-character string is 5 bytes: a string's length in characters and in bytes differ, which matters for <span class='mono'>VARCHAR(n)</span> limits and indexes.",
+     run:async c=>{ formula(''); v.alt.setAttribute('opacity',0); await write(c,8,[0x63,0x61,0x66,0xC3,0xA9],'var(--mem-soft)'); bracket(8,12,'UTF-8 "café" · 5 bytes','var(--mem)');
+       ['c','a','f'].forEach((ch,k)=>label(v.ann,X(8+k)+27,104,ch,{anchor:'middle',size:10,fill:'var(--mem)'})); label(v.ann,X(11)+56,104,'é',{anchor:'middle',size:10,fill:'var(--mem)'}); bitsOf(11); }},
+    {cap:"Now read the 8 bytes at <span class='mono'>0x1000</span> as <b>one 64-bit integer</b>. Nothing in memory stops you: you get a meaningless huge negative number. <b>The type is not in memory, it is in the program.</b> In a database, the catalog (the schema) plays this role: a row on a page is just bytes until the schema says \"int32, int32, varchar\".",
+     run:async c=>{ const n=BigInt.asIntN(64,0xFFFFFFFE000F4240n); formula(String.raw`\texttt{40 42 0F 00 FE FF FF FF} \;\xrightarrow{\ \text{read as int64}\ }\; ${n.toString()}`);
+       const r=box(v.ann,X(0)-4,52,8*58+4,62,{rx:8,fill:'none',stroke:'var(--bad)',sw:2.5}); r.setAttribute('stroke-dasharray','6 4'); await c.tw(400,u=>r.setAttribute('opacity',u)); }},
+  ];
+  return Stepper('by',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   3 · FLOATS
+   ====================================================================== */
+demos.fl=(()=>{ const A=Anim(); const svg=$('#fl-svg'); const v={}; const PRE=['0.1','0.5','-6.25','3.14159','16777217','1e-40'];
+  $('#fl-pre').innerHTML=PRE.map(p=>`<button class="btn" data-v="${p}">${p}</button>`).join('')+`<input class="btn" id="fl-in" style="width:150px" aria-label="Your own number" placeholder="type a number">`;
+  const exact=x=>{ let s=x.toPrecision(60); if(s.includes('e')) return x.toString(); if(s.includes('.')) s=s.replace(/0+$/,'').replace(/\.$/,''); return s; };
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.b=[];
+    const grp=(a,b,t,col)=>{ const x0=20+a*30, x1=20+b*30+27; S('path',{d:`M${x0} 30 V24 H${x1} V30`,fill:'none',stroke:col,'stroke-width':2},g); label(g,(x0+x1)/2,16,t,{anchor:'middle',fill:col,weight:600,size:11}); };
+    grp(0,0,'sign','var(--cpu)'); grp(1,8,'exponent · 8 bits','var(--mem)'); grp(9,31,'fraction · 23 bits','var(--data)');
+    for(let i=0;i<32;i++){ const col=i===0?'cpu':i<9?'mem':'data'; const r=box(g,20+i*30,36,27,40,{rx:4,fill:'var(--surface)',stroke:`var(--${col})`,sw:1.2}); const t=label(g,33.5+i*30,62,'0',{anchor:'middle',size:15,weight:700,fill:'var(--ink)'}); v.b.push({r,t,col}); }
+    v.d1=label(g,20,106,'',{size:12.5,fill:'var(--ink)'}); v.d2=label(g,20,128,'',{size:12.5,fill:'var(--ink)'}); v.d3=label(g,20,166,'',{size:16,fill:'var(--ink)',weight:700}); }
+  async function show(str){ const c=A.ctx(); const x=Number(str); if(!isFinite(x)&&!/inf/i.test(str)){ $('#fl-cap').textContent='Not a number I can read.'; return; }
+    const dv=new DataView(new ArrayBuffer(4)); dv.setFloat32(0,x); const u=dv.getUint32(0); const f=dv.getFloat32(0);
+    const bits=[...u.toString(2).padStart(32,'0')].map(Number); const s=bits[0], e=(u>>>23)&255, fr=u&0x7FFFFF;
+    for(let i=0;i<32;i++){ const b=v.b[i]; const on=bits[i]; if(b.t.textContent!==String(on)){ b.r.setAttribute('fill','var(--warn-soft)'); await c.wait(25); } b.t.textContent=on; b.r.setAttribute('fill',on?`var(--${b.col}-soft)`:'var(--surface)'); }
+    const ebits=bits.slice(1,9).join(''), sub=e===0, mant=sub?fr/2**23:1+fr/2**23;
+    v.d1.textContent=`sign bit ${s} → ${s?'negative':'positive'}     exponent bits ${ebits} = ${e}${e===255?' → infinity or NaN':sub?' → subnormal, very close to 0':''}`;
+    v.d2.textContent=`fraction bits → ${sub?'0.':'1.'}${fr.toString(2).padStart(23,'0').replace(/0+$/,'')||'0'} in binary = ${mant.toPrecision(10)}${sub?'':'  (the leading 1 is implied, not stored)'}`;
+    v.d3.textContent='stored exactly as '+exact(f);
+    const fe=e===255?String.raw`\text{special value}`:sub?String.raw`(-1)^{${s}} \times ${mant.toPrecision(8)} \times 2^{-126} = ${exact(f)}`:String.raw`(-1)^{${s}} \times ${mant.toPrecision(9)} \times 2^{${e}-127} \;=\; ${exact(f).length>34?exact(f).slice(0,34)+'\\ldots':exact(f)}`;
+    $('#fl-f').innerHTML=tx(String.raw`\text{value} = (-1)^{s} \times 1.f \times 2^{\,e-127} \qquad\quad `+fe,true);
+    const ok=f===x; $('#fl-cap').innerHTML=ok?`<b>${str}</b> fits exactly: it is a sum of powers of two that needs at most 24 significant bits.`
+      :`<b>${str}</b> does <b>not</b> fit. The nearest float is ${exact(f)}${Math.abs(x)>=16777216?': above '+tx('2^{24}')+', a float can no longer represent every integer':''}. A 32-bit float keeps about 7 significant decimal digits; a 64-bit double (1 + 11 + 52 bits) about 16.`;
+    $$('#fl-pre .btn').forEach(b=>b.classList.toggle('on',b.dataset.v===str)); }
+  $('#fl-pre').onclick=e=>{ const b=e.target.closest('[data-v]'); if(b) show(b.dataset.v); };
+  $('#fl-pre').addEventListener('keydown',e=>{ if(e.target.id==='fl-in'&&e.key==='Enter') show(e.target.value.trim()); });
+  $('#fl-sum').innerHTML=`Neither 0.1 nor 0.2 is exact in binary, so their tiny errors add up. In 64-bit doubles, <span class="mono">0.1 + 0.2 = ${(0.1+0.2).toPrecision(17)}</span>, which is not the double closest to 0.3 (<span class="mono">${(0.3).toPrecision(17)}</span>). It is the same reason ⅓ has no exact decimal form: 0.1 needs an infinite binary fraction.`;
+  build();
+  return {enter(){ build(); show('0.1'); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   4 · ALIGNMENT
+   ====================================================================== */
+demos.al=(()=>{ const A=Anim(); const svg=$('#al-svg'); const v={};
+  const F=[['flag','char',1,'cpu'],['id','int64',8,'data'],['kind','char',1,'cpu'],['count','int32',4,'mem'],['year','int16',2,'net']];
+  let order='a'; const pos={};
+  function layout(fs){ let o=0; const out={}; for(const [n,,sz] of fs){ o=Math.ceil(o/sz)*sz; out[n]=o; o+=sz; } return {off:out,end:o,size:Math.ceil(o/8)*8}; }
+  const LA=layout(F), LB=layout([...F].sort((a,b)=>b[2]-a[2]));
+  const XY=o=>[110+(o%8)*62,40+Math.floor(o/8)*80];
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.bg=[]; v.f={};
+    for(let r=0;r<4;r++){ label(g,16,77+r*80,'bytes '+(r*8)+'–'+(r*8+7),{size:11}); for(let j=0;j<8;j++){ const [x,y]=XY(r*8+j); v.bg.push(box(g,x,y,58,58,{rx:5,fill:'var(--sunk)',stroke:'none'})); label(g,x+29,y+72,String(r*8+j),{anchor:'middle',size:9.5}); } }
+    for(const [n,t,sz,col] of F){ const grp=S('g',{},g); const r=box(grp,0,0,sz*62-4,58,{rx:6,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.5}); label(grp,(sz*62-4)/2,26,n,{anchor:'middle',fill:'var(--ink)',weight:700,size:sz>1?13:11});
+      label(grp,(sz*62-4)/2,44,sz>1?`${t} · ${sz} B`:'1 B',{anchor:'middle',size:10}); v.f[n]=grp; }
+    v.pads=S('g',{},g); }
+  function paint(L){ v.pads.innerHTML=''; const used=new Set(); for(const [n,,sz] of F) for(let k=0;k<sz;k++) used.add(L.off[n]+k);
+    v.bg.forEach((b,i)=>{ b.setAttribute('fill',i<L.size?'var(--sunk)':'var(--surface)'); b.setAttribute('stroke',i<L.size?'none':'var(--line)'); b.setAttribute('stroke-dasharray',i<L.size?'':'3 3'); });
+    for(let i=0;i<L.size;i++) if(!used.has(i)){ const [x,y]=XY(i); label(v.pads,x+29,y+34,'pad',{anchor:'middle',size:10.5,fill:'var(--bad)'}); }
+    const pad=L.size-F.reduce((a,f)=>a+f[2],0); $('#al-size').textContent=L.size+' bytes'; $('#al-pad').textContent=pad+' bytes'; $('#al-rows').textContent=fmt(Math.floor(8192/L.size));
+    const fs=order==='a'?F:[...F].sort((a,b)=>b[2]-a[2]);
+    $('#al-code').innerHTML='struct row {\n'+fs.map(([n,t])=>`  ${t.padEnd(6)} ${(n+';').padEnd(7)} <span style="color:var(--muted)">// offset ${String(L.off[n]).padStart(2)}</span>`).join('\n')+`\n};  <span style="color:var(--muted)">// sizeof = ${L.size}</span>`;
+    $('#al-cap').innerHTML=order==='a'?`A CPU reads memory in aligned chunks, so each field must start at a multiple of its own size: <span class="mono">id</span> (8 bytes) can't start at byte 1, so 7 bytes of padding follow <span class="mono">flag</span>. The whole record is then rounded up to a multiple of 8, the largest alignment. Half of this row is padding.`
+      :`Same fields, widest first: everything packs with no gaps, and the record shrinks from 32 to 16 bytes, so twice as many rows fit on a page and in cache. PostgreSQL aligns columns the same way, so column order in <span class="mono">CREATE TABLE</span> really changes table size.`; }
+  async function go(o){ const c=A.ctx(); order=o; const L=o==='a'?LA:LB; $('#al-a').classList.toggle('on',o==='a'); $('#al-b').classList.toggle('on',o==='b'); v.pads.innerHTML='';
+    await Promise.all(F.map(([n])=>{ const from=pos[n]||XY(L.off[n]), to=XY(L.off[n]); pos[n]=to; return c.tw(700,k=>mv(v.f[n],lerp(from[0],to[0],k),lerp(from[1],to[1],k))); })); paint(L); }
+  $('#al-a').onclick=()=>go('a'); $('#al-b').onclick=()=>go('b');
+  build(); for(const [n] of F){ pos[n]=XY(LA.off[n]); mv(v.f[n],...pos[n]); } paint(LA);
+  return {enter(){ build(); for(const [n] of F){ pos[n]=XY(LA.off[n]); mv(v.f[n],...pos[n]); } order='a'; paint(LA); $('#al-a').classList.add('on'); $('#al-b').classList.remove('on'); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   5 · FETCH, DECODE, EXECUTE
+   ====================================================================== */
+demos.fd=(()=>{ const svg=$('#fd-svg'); const v={}; let st;
+  const P=[['0x40','mov  r1, 0','sum = 0'],['0x44','mov  r2, 0','i = 0'],['0x48','load r3, [0x100+r2·4]','r3 = a[i]'],['0x4C','add  r1, r1, r3','sum += a[i]'],['0x50','add  r2, r2, 1','i += 1'],['0x54','blt  r2, 3, 0x48','if i < 3: go back']];
+  const A_=[5,7,2]; const RY=i=>70+i*36; const RG={r1:0,r2:1,r3:2}; const regY=r=>246+RG[r]*40;
+  function fly(c,text,from,to,col,d=600){ const g=S('g',{},v.fx); const w=text.length*7.6+16; box(g,-w/2,-13,w,26,{rx:6,fill:col,stroke:'none'}); label(g,0,5,text,{anchor:'middle',fill:'#fff',weight:600,size:12});
+    return c.along(d,[from,to],(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); st={pc:2,r:{r1:0,r2:0,r3:null},n:2};
+    box(g,16,16,400,388,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,30,38,'RAM · the program is just bytes too',{fill:'var(--mem)',weight:700,ls:'.04em'});
+    v.rows=P.map(([a,ins,cm],i)=>{ const r=box(g,26,RY(i)-20,380,30,{rx:4,fill:'var(--surface)',stroke:'none'}); label(g,36,RY(i),a,{size:11}); label(g,86,RY(i),ins,{size:12.5,fill:'var(--ink)',weight:600}); label(g,398,RY(i),cm,{anchor:'end',size:10.5}); return r; });
+    label(g,30,290,'the array a: three int32 values at 0x100',{size:11,fill:'var(--ink)'});
+    v.data=A_.map((x,k)=>{ const r=box(g,30+k*126,300,116,48,{rx:5,fill:'var(--data-soft)',stroke:'var(--data)',sw:1.2}); label(g,40+k*126,316,'0x'+(0x100+4*k).toString(16),{size:10}); label(g,88+k*126,340,String(x),{anchor:'middle',size:17,weight:700,fill:'var(--ink)'}); return r; });
+    label(g,30,384,'C:  for (i = 0; i < 3; i++) sum += a[i];',{size:11.5,fill:'var(--ink)'});
+    box(g,436,16,548,388,{stroke:'var(--cpu)'}); label(g,450,38,'CPU · one core',{fill:'var(--cpu)',weight:700,ls:'.04em'});
+    box(g,450,50,170,58,{rx:6,stroke:'var(--cpu)'}); label(g,460,66,'PC · next address',{size:10.5}); v.pc=label(g,535,96,'',{anchor:'middle',size:18,weight:700,fill:'var(--ink)'});
+    box(g,634,50,336,58,{rx:6,stroke:'var(--cpu)'}); label(g,644,66,'instruction register',{size:10.5}); v.ir=label(g,802,96,'',{anchor:'middle',size:14,weight:600,fill:'var(--ink)'});
+    box(g,450,122,520,56,{rx:6,stroke:'var(--cpu)'}); label(g,460,138,'decoder · what does this instruction ask for?',{size:10.5}); v.dec=label(g,460,164,'',{size:12.5,fill:'var(--ink)',weight:600});
+    v.alu=box(g,450,196,236,154,{rx:6,fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); label(g,460,214,'ALU · arithmetic and comparisons',{size:10.5,fill:'var(--cpu)',weight:600}); v.aluT=label(g,568,280,'',{anchor:'middle',size:16,weight:700,fill:'var(--ink)'});
+    box(g,700,196,270,154,{rx:6,stroke:'var(--cpu)'}); label(g,710,214,'registers · the core\'s own variables',{size:10.5});
+    v.reg={}; for(const [r,nm] of [['r1','sum'],['r2','i'],['r3','a[i]']]){ const y=regY(r); const rr=box(g,710,y-20,250,32,{rx:4,fill:'var(--sunk)',stroke:'none'}); label(g,722,y+1,`${r} · ${nm}`,{size:12,fill:'var(--ink)'}); v.reg[r]={r:rr,t:label(g,948,y+1,'',{anchor:'end',size:16,weight:700,fill:'var(--ink)'})}; }
+    v.cnt=label(g,450,384,'',{size:12}); v.fx=S('g',{},svg); paint(); }
+  function paint(){ v.pc.textContent=st.pc<P.length?P[st.pc][0]:'0x58'; v.rows.forEach((r,i)=>r.setAttribute('fill',i===st.cur?'var(--cpu-soft)':'var(--surface)'));
+    for(const r in v.reg){ v.reg[r].t.textContent=st.r[r]==null?'–':st.r[r]; } v.cnt.textContent=`instructions executed: ${st.n}`; }
+  const hl=(r,on)=>v.reg[r].r.setAttribute('fill',on?'var(--warn-soft)':'var(--sunk)');
+  async function fetch(c){ st.cur=st.pc; paint(); const i=st.pc; await fly(c,P[i][0],[535,78],[60,RY(i)-5],'var(--cpu)',500); v.ir.textContent=''; await fly(c,P[i][1],[200,RY(i)-5],[802,90],'var(--mem)',650); v.ir.textContent=P[i][1]; st.pc++; paint(); }
+  async function alu(c,ins,a,b,op,res,dest){ v.dec.textContent=ins; for(const r of [a,b]) if(typeof r==='string') hl(r,true);
+    await Promise.all([a,b].map(r=>typeof r==='string'?fly(c,String(st.r[r]),[830,regY(r)-4],[568,250],'var(--cpu)',500):fly(c,String(r),[802,150],[568,250],'var(--cpu)',500)));
+    v.aluT.textContent=`${typeof a==='string'?st.r[a]:a} ${op} ${typeof b==='string'?st.r[b]:b} = ${res}`; v.alu.setAttribute('stroke-width',3); await c.wait(400);
+    for(const r of [a,b]) if(typeof r==='string') hl(r,false); v.alu.setAttribute('stroke-width',1.5);
+    if(dest){ await fly(c,String(res),[568,290],[880,regY(dest)-4],'var(--ok)',500); st.r[dest]=res; } st.n++; paint(); }
+  async function iter(c,fast){ // one full loop body, used to fast-forward
+    st.cur=2; st.r.r3=A_[st.r.r2]; st.r.r1+=st.r.r3; st.r.r2++; st.n+=4; st.pc=st.r.r2<3?2:6; st.cur=st.r.r2<3?2:5; paint(); }
+  const steps=[
+    {cap:"<b>The machine.</b> The program and its data both sit in RAM as bytes. The core has a <b>PC</b> (program counter: the address of the next instruction), an <b>instruction register</b>, a <b>decoder</b>, an <b>ALU</b> that does arithmetic, and a handful of <b>registers</b>, its fastest storage. The first two instructions have already run: sum = 0, i = 0.",
+     run:async c=>{ v.dec.textContent=''; v.aluT.textContent=''; }},
+    {cap:"<b>Fetch.</b> The core sends the PC's address to memory and gets back the instruction stored there: <span class='mono'>load r3, [0x100+r2·4]</span>. It lands in the instruction register, and the PC moves on to the next one (+4 bytes).",
+     run:async c=>{ await fetch(c); }},
+    {cap:"<b>Decode.</b> The decoder reads the bits of the instruction: it is a <i>load</i>, the result goes to <span class='mono'>r3</span>, and the address is computed from <span class='mono'>r2</span> (i = 0), so it is <span class='mono'>0x100 + 0·4 = 0x100</span>.",
+     run:async c=>{ hl('r2',true); v.dec.textContent='load · into r3 · from address 0x100 + r2·4 = 0x100'; await c.wait(900); hl('r2',false); }},
+    {cap:"<b>Execute and write back.</b> The value at <span class='mono'>0x100</span> (5) travels from memory into <span class='mono'>r3</span>. One instruction done: fetch, decode, execute, write the result.",
+     run:async c=>{ v.data[0].setAttribute('stroke-width',3); await fly(c,'5',[88,324],[880,regY('r3')-4],'var(--data)',800); st.r.r3=5; st.n++; paint(); v.data[0].setAttribute('stroke-width',1.2); }},
+    {cap:"Next: <span class='mono'>add r1, r1, r3</span>. Fetch and decode as before; this time the <b>ALU</b> works: it takes 0 and 5 from the registers and writes 5 into <span class='mono'>r1</span>.",
+     run:async c=>{ await fetch(c); await alu(c,'add · r1 + r3 → r1','r1','r3','+',st.r.r1+st.r.r3,'r1'); }},
+    {cap:"<span class='mono'>add r2, r2, 1</span> makes i = 1. Then the <b>branch</b> <span class='mono'>blt r2, 3, 0x48</span>: the ALU compares 1 &lt; 3, it is true, so instead of moving on, the PC is <b>overwritten</b> with 0x48. That is all a loop is: a jump back.",
+     run:async c=>{ await fetch(c); await alu(c,'add · r2 + 1 → r2','r2',1,'+',st.r.r2+1,'r2');
+       await fetch(c); await alu(c,'branch if r2 < 3 · go to 0x48','r2',3,'<','true',null); await fly(c,'0x48',[568,300],[535,90],'var(--cpu)',600); st.pc=2; st.cur=2; paint(); }},
+    {cap:"The same four instructions run twice more: sum = 5 + 7 + 2 = <b>14</b>; then 3 &lt; 3 is false and the loop falls through. That was 14 instructions. A 3 GHz core runs a few <b>billion</b> per second, and it can only do that by overlapping them: that is the pipeline, next.",
+     run:async c=>{ for(let k=0;k<2;k++){ iter(c); v.aluT.textContent=`sum = ${st.r.r1}`; await c.wait(700); } v.dec.textContent='loop finished · r1 = 14'; v.ir.textContent=P[5][1]; }},
+  ];
+  return Stepper('fd',steps,()=>{ build(); }); })();
+
+/* ======================================================================
+   6 · PIPELINE
+   ====================================================================== */
+demos.pl=(()=>{ const A=Anim(); const svg=$('#pl-svg'); const v={}; let mode='pipe';
+  const ST=[['Fetch','read the instruction'],['Decode','work out what it means'],['Execute','ALU computes'],['Memory','load or store data'],['Write back','save the result']];
+  const COL=['data','mem','cpu','net','disk','llm']; const N=6, K=5;
+  const cyc=(r,s)=>mode==='pipe'?r+s:r*K+s; const total=()=>mode==='pipe'?K+N-1:N*K;
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.st=[];
+    ST.forEach(([n,d],i)=>{ const x=150+i*166; const r=box(g,x,16,150,74,{rx:7,stroke:'var(--cpu)'}); label(g,x+10,34,n,{fill:'var(--cpu)',weight:700,size:12}); label(g,x+10,50,d,{size:10}); const c=box(g,x+45,58,60,24,{rx:5,fill:'var(--sunk)',stroke:'none'}); const t=label(g,x+75,75,'',{anchor:'middle',size:12,weight:700,fill:'#fff'}); v.st.push({r,c,t}); if(i<4) S('path',{d:`M${x+152} 53 h12`,stroke:'var(--muted)','stroke-width':2},g); });
+    label(g,20,40,'THE CORE',{fill:'var(--cpu)',weight:700,ls:'.05em'}); label(g,20,56,'5 stages',{size:11});
+    const T=total(), cw=830/T; v.cw=cw; label(g,20,118,'clock cycle →',{size:10.5});
+    for(let t=0;t<T;t++) if(T<=12||t%2===0) label(g,150+t*cw+cw/2,118,String(t+1),{anchor:'middle',size:10});
+    for(let r=0;r<N;r++){ label(g,20,152+r*40,'instruction '+(r+1),{size:11.5,fill:'var(--ink)'}); S('line',{x1:150,x2:980,y1:166+r*40,y2:166+r*40,stroke:'var(--line)'},g); }
+    v.cells=S('g',{},g); v.cur=S('rect',{x:150,y:126,width:cw,height:242,fill:'var(--ink)',opacity:0},g); v.info=label(g,150,392,'',{size:12.5,fill:'var(--ink)',weight:600}); }
+  function cycle(t){ const T=total(); v.cur.setAttribute('x',150+t*v.cw); v.cur.setAttribute('opacity',.06); let done=0;
+    v.st.forEach(s=>{ s.c.setAttribute('fill','var(--sunk)'); s.t.textContent=''; });
+    for(let r=0;r<N;r++) for(let s=0;s<K;s++){ const ct=cyc(r,s); if(ct===t){ const x=150+t*v.cw; box(v.cells,x+1.5,138+r*40,v.cw-3,24,{rx:4,fill:`var(--${COL[r]})`,stroke:'none'}); if(v.cw>18) label(v.cells,x+v.cw/2,155+r*40,'FDXMW'[s],{anchor:'middle',size:11,weight:700,fill:'#fff'});
+        v.st[s].c.setAttribute('fill',`var(--${COL[r]})`); v.st[s].t.textContent='I'+(r+1); } if(s===K-1&&ct<=t) done++; }
+    const busy=v.st.filter(s=>s.t.textContent).length; v.info.textContent=`cycle ${t+1} of ${T} · ${busy} of 5 stages busy · ${done} instruction${done===1?'':'s'} finished`; }
+  async function play(){ const c=A.ctx(); build(); $('#pl-cap').innerHTML=mode==='pipe'?'Each stage hands its instruction to the next and immediately takes a new one…':'Each instruction goes through all five stages before the next one may start…';
+    const T=total(); for(let t=0;t<T;t++){ cycle(t); await c.wait(mode==='pipe'?650:260); }
+    $('#pl-cap').innerHTML=mode==='pipe'?`<b>10 cycles</b> instead of 30. Once the pipeline is full, <b>one instruction finishes every cycle</b>, even though each still takes 5. Real cores go further: 15–20 stages, 4–8 instructions started per cycle (<b>superscalar</b>), and instructions reordered when one waits for memory (<b>out-of-order</b>). The catch: the pipeline must know what comes next before it is known, as the next slide shows.`
+      :`<b>30 cycles.</b> At any moment four of the five stages sit idle: the fetch unit waits while an instruction is still being written back. Switch to pipelined.`; }
+  const set=m=>{ mode=m; $('#pl-seq').classList.toggle('on',m==='seq'); $('#pl-pipe').classList.toggle('on',m==='pipe'); play(); };
+  $('#pl-seq').onclick=()=>set('seq'); $('#pl-pipe').onclick=()=>set('pipe'); $('#pl-play').onclick=play;
+  build();
+  return {enter(){ play(); }, leave(){ A.stop(); build(); }}; })();
+
+/* ======================================================================
+   7 · BRANCH PREDICTION
+   ====================================================================== */
+demos.bp=(()=>{ const A=Anim(); const svg=$('#bp-svg'); const v={}; const PEN=15, N=24;
+  let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const RAND=Array.from({length:N},()=>Math.floor(rnd()*256)); const SORT=[...RAND].sort((a,b)=>a-b); let data=RAND, kind='rand';
+  const SN=['strong\nno','weak\nno','weak\nyes','strong\nyes'];
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.c=[];
+    label(g,20,20,'the data · bold = x ≥ 128, so the branch is taken',{size:11});
+    data.forEach((x,k)=>{ const X=20+(k%12)*50, Y=30+Math.floor(k/12)*54; const r=box(g,X,Y,46,40,{rx:5,fill:'var(--sunk)',stroke:'none'}); label(g,X+23,Y+25,String(x),{anchor:'middle',size:13,weight:x>=128?700:400,fill:x>=128?'var(--ink)':'var(--muted)'}); v.c.push(r); });
+    label(g,20,166,'BRANCH PREDICTOR · a 2-bit counter',{fill:'var(--cpu)',weight:700,ls:'.04em',size:11});
+    v.s=SN.map((n,i)=>{ const x=90+i*150; const ci=S('circle',{cx:x,cy:218,r:32,fill:'var(--surface)',stroke:'var(--cpu)','stroke-width':1.5},g); n.split('\n').forEach((l,j)=>label(g,x,214+j*14,l,{anchor:'middle',size:10.5,fill:'var(--ink)'})); if(i<3) S('path',{d:`M${x+36} 218 h78`,stroke:'var(--line)','stroke-width':2},g); return ci; });
+    label(g,90,268,'guess: not taken',{anchor:'middle',size:10}); label(g,540,268,'guess: taken',{anchor:'middle',size:10});
+    label(g,20,300,'PIPELINE · work started on the guessed path',{fill:'var(--cpu)',weight:700,ls:'.04em',size:11});
+    v.p=Array.from({length:PEN},(_,k)=>box(g,20+k*40,310,34,30,{rx:4,fill:'var(--sunk)',stroke:'none'}));
+    v.msg=label(g,20,372,'',{size:13,weight:700}); v.st=1; paintS(); }
+  function paintS(){ v.s.forEach((c,i)=>{ c.setAttribute('fill',i===v.st?'var(--cpu-soft)':'var(--surface)'); c.setAttribute('stroke-width',i===v.st?3.5:1.5); }); }
+  function stats(k,m){ $('#bp-k').textContent=`${k} / ${N}`; $('#bp-m').textContent=m; const cy=k+m*PEN; $('#bp-c').textContent=fmt(cy);
+    const r=k?m/k:0; $('#bp-f').innerHTML=tx(String.raw`\text{cycles} \approx n\,(1 + m \cdot ${PEN}) = ${k}\,(1 + ${r.toFixed(2)} \cdot ${PEN}) \approx ${fmt(k*(1+r*PEN))}`,true); }
+  async function play(){ const c=A.ctx(); build(); stats(0,0); let m=0;
+    for(let k=0;k<N;k++){ const x=data[k], taken=x>=128, guess=v.st>=2; v.c[k].setAttribute('fill','var(--warn-soft)');
+      for(let j=0;j<PEN;j++) v.p[j].setAttribute('fill',guess?'var(--cpu-soft)':'var(--mem-soft)');
+      await c.wait(kind==='rand'?260:200);
+      if(guess===taken){ v.c[k].setAttribute('fill','var(--ok-soft)'); v.msg.textContent=`${x}: guessed ${guess?'taken':'not taken'} ✓`; v.msg.setAttribute('fill','var(--ok)'); }
+      else { m++; v.c[k].setAttribute('fill','var(--bad-soft)'); v.msg.textContent=`${x}: guessed ${guess?'taken':'not taken'} ✗ · flush, ${PEN} cycles lost`; v.msg.setAttribute('fill','var(--bad)');
+        for(let j=PEN-1;j>=0;j--){ v.p[j].setAttribute('fill','var(--bad)'); await c.wait(18); } await c.wait(160); for(const p of v.p) p.setAttribute('fill','var(--sunk)'); }
+      v.st=taken?Math.min(3,v.st+1):Math.max(0,v.st-1); paintS(); stats(k+1,m); }
+    const other=kind==='rand'?SORT:RAND; let s=1,m2=0; for(const x of other){ const t=x>=128; if((s>=2)!==t) m2++; s=t?Math.min(3,s+1):Math.max(0,s-1); }
+    const a=N+m*PEN, b=N+m2*PEN;
+    $('#bp-cap').innerHTML=kind==='rand'?`Random data: the predictor was wrong <b>${m}</b> times out of ${N}, about a coin flip, so most of the time went into flushed work: <b>${fmt(a)}</b> cycles. Sorted, the same loop takes ${fmt(b)}, about ${(a/b).toFixed(1)}× less. Try it.`
+      :`Sorted data: first a long run of "not taken", then a long run of "taken". The predictor is wrong only <b>${m}</b> time${m===1?'':'s'}, where the run switches: <b>${fmt(a)}</b> cycles instead of ${fmt(b)}. Same instructions, same values, ${(b/a).toFixed(1)}× faster.`; }
+  const set=k=>{ kind=k; data=k==='rand'?RAND:SORT; $('#bp-rand').classList.toggle('on',k==='rand'); $('#bp-sort').classList.toggle('on',k==='sort'); play(); };
+  $('#bp-rand').onclick=()=>set('rand'); $('#bp-sort').onclick=()=>set('sort'); $('#bp-play').onclick=play;
+  build(); stats(0,0);
+  return {enter(){ play(); }, leave(){ A.stop(); build(); stats(0,0); }}; })();
+
+/* ======================================================================
+   8 · CACHE LINES
+   ====================================================================== */
+demos.cl=(()=>{ const A=Anim(); const svg=$('#cl-svg'); const v={}; const NL=8, PER=16, CAP=3, R=32, HIT=1, MISS=100;
+  let seed=11; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const RANDOM=Array.from({length:R},()=>Math.floor(rnd()*NL*PER));
+  const PAT={seq:['Sequential: a[0], a[1], a[2] …',Array.from({length:R},(_,i)=>i)],stride:['Stride 16: a[0], a[16], a[32] …',Array.from({length:R},(_,i)=>(i%NL)*PER+Math.floor(i/NL))],rand:['Random: hash table, linked list …',RANDOM]};
+  let pat='seq';
+  function sim(seq){ const lru=[]; return seq.map(a=>{ const l=Math.floor(a/PER); const i=lru.indexOf(l); let hit=i>=0, slot, ev=null;
+      if(hit){ lru.splice(i,1); } else if(lru.length>=CAP){ ev=lru.shift(); } lru.push(l); return {a,l,hit,ev,lru:[...lru]}; }); }
+  $('#cl-pat').innerHTML=Object.entries(PAT).map(([k,[n]])=>`<button class="btn" data-p="${k}">▶ ${n}</button>`).join('');
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.cells=[]; v.rows=[];
+    box(g,16,16,600,328,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,30,38,'RAM · an array of 128 int32 values = 8 lines of 64 bytes',{fill:'var(--mem)',weight:700,ls:'.03em'});
+    for(let r=0;r<NL;r++){ const y=56+r*35; v.rows.push(box(g,82,y-3,520,32,{rx:5,fill:'var(--surface)',stroke:'var(--line)',sw:1})); label(g,30,y+18,'line '+r,{size:11,fill:'var(--ink)'});
+      for(let j=0;j<PER;j++){ v.cells.push(box(g,88+j*32,y+1,28,24,{rx:3,fill:'var(--sunk)',stroke:'none'}));  } }
+    box(g,640,16,344,220,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,654,38,'CACHE · room for 3 lines',{fill:'var(--mem)',weight:700,ls:'.04em'});
+    v.slots=[0,1,2].map(s=>{ const y=56+s*58; const r=box(g,654,y,316,46,{rx:5,stroke:'var(--mem)',sw:1}); const t=label(g,664,y+18,'empty',{size:10.5}); const cs=Array.from({length:PER},(_,j)=>box(g,664+j*19,y+24,16,14,{rx:2,fill:'var(--sunk)',stroke:'none'})); return {r,t,cs}; });
+    v.st1=label(g,640,272,'',{size:13,fill:'var(--ink)',weight:700}); v.st2=label(g,640,296,'',{size:12.5,fill:'var(--ink)'}); v.st3=label(g,640,322,'',{size:12.5,weight:600});
+    v.fx=S('g',{},svg); }
+  function cost(ev){ const m=ev.filter(e=>!e.hit).length; return {m,t:m*MISS+(ev.length-m)*HIT}; }
+  function bars(){ $('#cl-bars').innerHTML=Object.entries(PAT).map(([k,[n,s]])=>{ const {m,t}=cost(sim(s)); return `<div class="r"><span style="font-weight:${k===pat?700:500}">${n.split(':')[0]}</span><span><span class="b" style="display:block;width:${t/(R*MISS)*100}%;background:var(--mem);opacity:${k===pat?1:.45}"></span></span><span class="n">${fmt(t)} ns · ${m} miss${m===1?'':'es'}</span></div>`; }).join(''); }
+  function stat(k,ev){ const d=ev.slice(0,k), {m,t}=cost(d), h=k?(k-m)/k:0; v.st1.textContent=`reads ${k} · misses ${m}`; v.st2.textContent=`time ${fmt(t)} ns`;
+    $('#cl-f').innerHTML=tx(k?String.raw`\bar t = h\cdot 1\,\text{ns} + (1-h)\cdot 100\,\text{ns},\quad h = \tfrac{${k-m}}{${k}} \;\Rightarrow\; \bar t \approx ${(h*HIT+(1-h)*MISS).toFixed(1)}\,\text{ns per read}`:String.raw`\bar t = h\cdot t_{\text{hit}} + (1-h)\cdot t_{\text{miss}}`,true); }
+  async function play(p){ const c=A.ctx(); pat=p; build(); bars(); $$('#cl-pat .btn').forEach(b=>b.classList.toggle('on',b.dataset.p===p)); const ev=sim(PAT[p][1]); stat(0,ev);
+    $('#cl-cap').innerHTML='Reading 32 values…'; const where=[null,null,null];
+    for(let k=0;k<ev.length;k++){ const e=ev[k]; const cell=v.cells[e.a]; cell.setAttribute('fill','var(--warn)');
+      if(e.hit){ v.st3.textContent=`a[${e.a}] → hit, its line is cached`; v.st3.setAttribute('fill','var(--ok)'); const s=where.indexOf(e.l); v.slots[s].cs[e.a%PER].setAttribute('fill','var(--ok)'); await c.wait(p==='seq'?110:200); }
+      else { v.st3.textContent=`a[${e.a}] → miss, fetch line ${e.l} from RAM`; v.st3.setAttribute('fill','var(--bad)');
+        let s=where.indexOf(null); if(s<0){ s=where.indexOf(e.ev); } where[s]=e.l; v.rows[e.l].setAttribute('stroke','var(--bad)'); v.rows[e.l].setAttribute('stroke-width',2.5);
+        const y0=53+e.l*35, y1=56+s*58; const fl=box(v.fx,82,y0,520,32,{rx:5,fill:'var(--data)',stroke:'none'}); fl.setAttribute('opacity',.85);
+        await c.tw(500,u=>{ fl.setAttribute('x',lerp(82,654,u)); fl.setAttribute('y',lerp(y0,y1,u)); fl.setAttribute('width',lerp(520,316,u)); fl.setAttribute('height',lerp(32,46,u)); }); fl.remove();
+        v.rows[e.l].setAttribute('stroke','var(--line)'); v.rows[e.l].setAttribute('stroke-width',1);
+        const sl=v.slots[s]; sl.t.textContent=`line ${e.l} · a[${e.l*PER}] … a[${e.l*PER+15}]`; sl.t.setAttribute('fill','var(--ink)'); sl.cs.forEach((x,j)=>x.setAttribute('fill',j===e.a%PER?'var(--bad)':'var(--data-soft)')); }
+      cell.setAttribute('fill',e.hit?'var(--ok)':'var(--bad)'); stat(k+1,ev); }
+    const {m}=cost(ev);
+    $('#cl-cap').innerHTML=p==='seq'?`<b>${m} misses in 32 reads.</b> Memory never moves single values: every miss brings a whole <b>64-byte line</b>, 16 ints, and the next 15 reads are free. This is <b>spatial locality</b>. The CPU's prefetcher also spots the pattern and fetches line 1 before it is needed, hiding even these misses.`
+      :p==='stride'?`<b>${m} misses in 32 reads.</b> Exactly the same number of values, but each read lands on a different line, and with room for only 3 lines, a line is evicted before the loop comes back to it. 63 of every 64 bytes fetched were wasted.`
+      :`<b>${m} misses in 32 reads.</b> Random access, as in a hash table or a linked list, touches a new line almost every time. Linked lists are even worse than this: the next address is only known once the current node arrives, so the misses can't overlap.`; }
+  $('#cl-pat').onclick=e=>{ const b=e.target.closest('[data-p]'); if(b) play(b.dataset.p); };
+  build(); bars();
+  return {enter(){ play('seq'); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   9 · MATRIX TRAVERSAL
+   ====================================================================== */
+demos.mx=(()=>{ const A=Anim(); const svg=$('#mx-svg'); const v={}; const N=8, B=4, CAP=4;
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.c=[];
+    label(g,40,22,'the matrix, stored row by row · one cache line = 4 values (outlined)',{size:11});
+    for(let i=0;i<N;i++) for(let j=0;j<N;j++){ v.c.push(box(g,40+j*54,36+i*46,50,40,{rx:4,fill:'var(--sunk)',stroke:'none'})); }
+    for(let i=0;i<N;i++) for(let h=0;h<2;h++) box(g,37+h*4*54,33+i*46,4*54-2,46,{rx:6,fill:'none',stroke:'var(--mem)',sw:1.2});
+    box(g,488,30,146,392,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,500,50,'CACHE · 4 lines',{fill:'var(--mem)',weight:700,size:11});
+    v.s=[0,1,2,3].map(s=>{ const r=box(g,498,64+s*86,126,72,{rx:5,stroke:'var(--mem)',sw:1}); const t=label(g,561,96+s*86,'empty',{anchor:'middle',size:11}); const t2=label(g,561,114+s*86,'',{anchor:'middle',size:10.5}); return {r,t,t2}; }); }
+  async function play(ord){ const c=A.ctx(); build(); $('#mx-row').classList.toggle('on',ord==='row'); $('#mx-col').classList.toggle('on',ord==='col');
+    $('#mx-code').innerHTML=ord==='row'?'for i in 0..7:          <span style="color:var(--muted)"># rows</span>\n    for j in 0..7:      <span style="color:var(--muted)"># columns</span>\n        sum += m[i][j]':'for j in 0..7:          <span style="color:var(--muted)"># columns</span>\n    for i in 0..7:      <span style="color:var(--muted)"># rows</span>\n        sum += m[i][j]';
+    const lru=[], where=[null,null,null,null]; let n=0, m=0; $('#mx-cap').innerHTML='Reading…';
+    for(let a=0;a<N;a++) for(let b=0;b<N;b++){ const [i,j]=ord==='row'?[a,b]:[b,a]; const line=i*2+Math.floor(j/B); const cell=v.c[i*N+j]; let k=lru.indexOf(line), hit=k>=0;
+      if(hit) lru.splice(k,1); else { let s=where.indexOf(null); if(lru.length>=CAP){ const ev=lru.shift(); s=where.indexOf(ev); } where[s]=line; v.s[s].t.textContent=`row ${i}`; v.s[s].t2.textContent=`columns ${Math.floor(j/B)*B}–${Math.floor(j/B)*B+3}`; v.s[s].r.setAttribute('fill','var(--warn-soft)'); setTimeout(()=>v.s[s].r.setAttribute('fill','var(--surface)'),200/SPEED); }
+      lru.push(line); n++; if(!hit) m++; cell.setAttribute('fill',hit?'var(--ok)':'var(--bad)');
+      $('#mx-r').textContent=n; $('#mx-m').textContent=m; $('#mx-t').textContent=fmt(m*100+(n-m))+' ns'; await c.wait(hit?70:150); }
+    $('#mx-cap').innerHTML=ord==='row'?`<b>16 misses for 64 reads.</b> Walking along a row reads memory in the order it is stored, so each line brings 4 useful values. A <b>row store</b> reading whole rows, or a <b>column store</b> reading one column, both read data in storage order.`
+      :`<b>64 misses for 64 reads</b>, about 6× slower here, and the gap grows with the matrix. Going down a column jumps a whole row each time; by the time the loop comes back to a line, it was evicted. This is a <b>row store</b> asked for one column: it drags every other column through the cache too. A <b>column store</b> fixes it by storing each column contiguously.`; }
+  $('#mx-row').onclick=()=>play('row'); $('#mx-col').onclick=()=>play('col');
+  build();
+  return {enter(){ play('row'); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   10 · SIMD
+   ====================================================================== */
+demos.sd=(()=>{ const svg=$('#sd-svg'); const v={}; const fEl=$('#sd-f');
+  const formula=src=>{ fEl.hidden=!src; fEl.innerHTML=src?tx(src,true):''; };
+  const Aa=[3,8,1,9,4,7,2,6], Bb=[5,1,6,2,8,3,7,4]; const X=k=>200+k*96;
+  function row(g,y,name,vals,col){ label(g,20,y+28,name,{size:12,fill:'var(--ink)',weight:600}); return vals.map((x,k)=>{ const r=box(g,X(k),y,86,44,{rx:5,fill:col?`var(--${col}-soft)`:'var(--sunk)',stroke:col?`var(--${col})`:'none',sw:1}); const t=label(g,X(k)+43,y+29,x==null?'':String(x),{anchor:'middle',size:17,weight:700,fill:'var(--ink)'}); return {r,t}; }); }
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg);
+    v.a=row(g,20,'a[0..7]',Aa,'data'); v.b=row(g,74,'b[0..7]',Bb,'data');
+    v.alu1=S('g',{opacity:0},g); box(v.alu1,20,138,150,52,{rx:6,fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); label(v.alu1,95,160,'scalar ALU',{anchor:'middle',size:11,fill:'var(--cpu)',weight:700}); v.alu1t=label(v.alu1,95,180,'',{anchor:'middle',size:13,weight:700,fill:'var(--ink)'});
+    v.alu8=S('g',{opacity:0},g); box(v.alu8,X(0)-6,138,8*96+2,52,{rx:6,fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); v.alu8t=label(v.alu8,X(0)+4,170,'',{size:12,fill:'var(--cpu)',weight:700});
+    v.reg=S('g',{opacity:0},g); for(const y of [16,70]) box(v.reg,X(0)-6,y,8*96+2,52,{rx:8,fill:'none',stroke:'var(--cpu)',sw:2.5}); label(v.reg,186,47,'ymm0',{anchor:'end',size:11,fill:'var(--cpu)',weight:700}); label(v.reg,186,101,'ymm1',{anchor:'end',size:11,fill:'var(--cpu)',weight:700});
+    v.c=row(g,204,'c = a + b',Array(8).fill(null));
+    v.cmp=S('g',{opacity:0},g); v.mask=row(v.cmp,270,'mask: a > 5',Array(8).fill(null)); v.sel=label(v.cmp,20,360,'',{size:14,fill:'var(--ink)',weight:600});
+    v.cnt=label(g,20,392,'',{size:12.5}); }
+  const steps=[
+    {cap:"Add two arrays of eight 32-bit integers: <span class='mono'>c[i] = a[i] + b[i]</span>. Plain code does it one pair at a time.",
+     run:async c=>{ formula(''); }},
+    {cap:"<b>Scalar:</b> one add instruction per pair. Eight pairs, eight instructions (plus the loads and loop bookkeeping around each one).",
+     run:async c=>{ v.alu1.setAttribute('opacity',1); for(let k=0;k<8;k++){ v.a[k].r.setAttribute('stroke-width',3); v.b[k].r.setAttribute('stroke-width',3); v.alu1t.textContent=`${Aa[k]} + ${Bb[k]}`;
+       await c.wait(320); v.c[k].t.textContent=Aa[k]+Bb[k]; v.c[k].r.setAttribute('fill','var(--ok-soft)'); v.a[k].r.setAttribute('stroke-width',1); v.b[k].r.setAttribute('stroke-width',1); v.cnt.textContent=`add instructions: ${k+1}`; } }},
+    {cap:"<b>SIMD</b> (single instruction, multiple data): the core has wide registers. An AVX2 register (<span class='mono'>ymm</span>) is 256 bits, room for eight 32-bit values in eight <b>lanes</b>. One load fills a register with a[0..7], another with b[0..7].",
+     run:async c=>{ v.alu1.setAttribute('opacity',0); v.c.forEach(e=>{ e.t.textContent=''; e.r.setAttribute('fill','var(--sunk)'); }); v.cnt.textContent='';
+       formula(String.raw`\text{lanes} = \frac{\text{register width}}{\text{value width}} = \frac{256\ \text{bits}}{32\ \text{bits}} = 8`); await c.tw(500,u=>v.reg.setAttribute('opacity',u)); }},
+    {cap:"One <span class='mono'>vpaddd</span> instruction adds all eight lanes at once. Same answer, one instruction instead of eight. AVX-512 has 16 lanes of 32 bits; GPUs take the same idea much further.",
+     run:async c=>{ v.alu8.setAttribute('opacity',1); v.alu8t.textContent='vpaddd ymm2, ymm0, ymm1 · one instruction, 8 additions';
+       await c.tw(600,u=>v.c.forEach((e,k)=>{ e.r.setAttribute('fill',u>.5?'var(--ok-soft)':'var(--sunk)'); e.t.textContent=u>.5?Aa[k]+Bb[k]:''; })); v.cnt.textContent='add instructions: 1';
+       formula(String.raw`\text{speedup} \;\le\; \text{lanes} = 8 \qquad (\text{in practice less: loads, stores and memory bandwidth also count})`); }},
+    {cap:"The database use: a filter <span class='mono'>WHERE a &gt; 5</span>. One SIMD compare tests eight rows and returns a <b>bit mask</b>, with no branch to mispredict. The positions of the 1s become a <b>selection vector</b> that the next operator uses. Vectorized engines (DuckDB, Vectorwise) run every operator on batches of ~1–2 thousand values for exactly this reason.",
+     run:async c=>{ v.alu8t.textContent='vpcmpgtd · compare 8 lanes with 5'; formula(String.raw`\text{mask}_i = [\,a_i > 5\,] \qquad \text{selection} = \{\, i : \text{mask}_i = 1 \,\} = \{1, 3, 5, 7\}`);
+       v.cmp.setAttribute('opacity',1); await c.tw(600,u=>v.mask.forEach((e,k)=>{ const on=Aa[k]>5; e.t.textContent=u>.5?(on?1:0):''; e.r.setAttribute('fill',u>.5?(on?'var(--ok-soft)':'var(--bad-soft)'):'var(--sunk)'); }));
+       Aa.forEach((x,k)=>v.a[k].r.setAttribute('stroke-width',x>5?3:1)); v.sel.textContent='selection vector: rows 1, 3, 5, 7 pass the filter'; }},
+  ];
+  return Stepper('sd',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   11 · CACHE COHERENCE (MESI)
+   ====================================================================== */
+demos.co=(()=>{ const svg=$('#co-svg'); const v={};
+  const SC={M:'var(--cpu)',E:'var(--mem)',S:'var(--ok)',I:'var(--muted)'};
+  function chip(c,text,pts,col,d=650){ const g=S('g',{},v.fx); const w=text.length*7.4+18; box(g,-w/2,-13,w,26,{rx:13,fill:col,stroke:'none'}); label(g,0,5,text,{anchor:'middle',fill:'#fff',weight:600,size:11.5});
+    return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.core=[];
+    S('path',{d:'M240 170 V230 H760 V170 M500 230 V290',fill:'none',stroke:'var(--net)','stroke-width':3},g); label(g,500,222,'interconnect between cores',{anchor:'middle',size:10.5,fill:'var(--net)'});
+    for(let i=0;i<2;i++){ const x=40+i*520; box(g,x,20,400,150,{fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); label(g,x+14,42,'core '+i,{fill:'var(--cpu)',weight:700});
+      box(g,x+20,56,360,96,{rx:6,fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,x+32,76,'its private L1',{size:10.5,fill:'var(--mem)',weight:600});
+      const slot=box(g,x+32,88,260,50,{rx:5,fill:'var(--surface)',stroke:'var(--line)'}); const t=label(g,x+44,119,'line X · not here',{size:13,fill:'var(--muted)',weight:600});
+      const b=S('circle',{cx:x+336,cy:113,r:22,fill:SC.I},g); const bt=label(g,x+336,119,'I',{anchor:'middle',size:17,weight:800,fill:'#fff'}); v.core.push({slot,t,b,bt}); }
+    box(g,200,290,600,90,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,214,312,'shared L3 and RAM',{fill:'var(--mem)',weight:700,ls:'.04em'}); v.ram=label(g,500,352,'line X: value 0',{anchor:'middle',size:15,fill:'var(--ink)',weight:700});
+    v.fx=S('g',{},svg); }
+  function set(i,st,val){ const c=v.core[i]; c.b.setAttribute('fill',SC[st]); c.bt.textContent=st; c.t.textContent=st==='I'?(val==null?'line X · not here':'line X · stale, unusable'):`line X: value ${val}`; c.t.setAttribute('fill',st==='I'?'var(--muted)':'var(--ink)'); c.slot.setAttribute('fill',st==='I'?'var(--surface)':'var(--surface)'); if(st==='I'&&val!=null) c.t.setAttribute('text-decoration','line-through'); else c.t.removeAttribute('text-decoration'); }
+  const up=i=>i?[[760,170],[760,230],[500,230],[500,290]]:[[240,170],[240,230],[500,230],[500,290]];
+  const across=i=>i?[[760,170],[760,230],[240,230],[240,170]]:[[240,170],[240,230],[760,230],[760,170]];
+  const steps=[
+    {cap:"Each core has a <b>private</b> cache, so the same line can be copied in two places. The <b>coherence protocol</b> makes sure no core ever reads a stale copy. Each cached line carries a state: <b>M</b>odified, <b>E</b>xclusive, <b>S</b>hared or <b>I</b>nvalid (MESI). Line X holds 0 in memory.",
+     run:async c=>{}},
+    {cap:"Core 0 reads X. Nobody else has it, so it arrives in state <b>E</b> (exclusive, clean): core 0 may later write it without asking anyone.",
+     run:async c=>{ await chip(c,'read X',up(0),'var(--cpu)'); await chip(c,'X = 0',[...up(0)].reverse(),'var(--data)'); set(0,'E',0); }},
+    {cap:"Core 1 reads X too. Now two copies exist, so both become <b>S</b> (shared): reading is fine, but neither may write without telling the other.",
+     run:async c=>{ await chip(c,'read X',up(1),'var(--cpu)'); await chip(c,'X = 0',[...up(1)].reverse(),'var(--data)'); set(1,'S',0); set(0,'S',0); }},
+    {cap:"Core 0 writes X = 1. Before it may, it sends an <b>invalidate</b> to every other holder: core 1's copy becomes <b>I</b>, and core 0's becomes <b>M</b> (modified: the only valid copy, newer than memory). Memory still says 0, and that is allowed.",
+     run:async c=>{ await chip(c,'invalidate X',across(0),'var(--bad)'); set(1,'I',0); await chip(c,'ack',across(1),'var(--muted)',450); set(0,'M',1); }},
+    {cap:"Core 1 reads X again: its copy is invalid, so it misses. Core 0 holds the only good copy, so <b>core 0 sends it</b> (and it is written back to L3). Both end in <b>S</b> with value 1. Correct, but this round trip costs tens of nanoseconds instead of 1.",
+     run:async c=>{ await chip(c,'read X',up(1),'var(--cpu)',500); await chip(c,'X = 1',across(0),'var(--data)'); set(1,'S',1); set(0,'S',1); v.ram.textContent='line X: value 1'; }},
+    {cap:"The rule to remember: <b>reading shared data is cheap, writing shared data is expensive</b>, because every write must chase the copies out of other cores. A line written by several cores in turn bounces between them. Locks, latches and counters live exactly here, and the next slide shows the trap.",
+     run:async c=>{}},
+  ];
+  return Stepper('co',steps,()=>{ build(); }); })();
+
+/* ======================================================================
+   12 · FALSE SHARING
+   ====================================================================== */
+demos.fs=(()=>{ const A=Anim(); const svg=$('#fs-svg'); const v={}; let mode='same'; const XFER=60, PER=10, ROUNDS=8; const WINDOW=ROUNDS*(XFER+PER);
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.cnt=[]; v.slot=[];
+    for(let i=0;i<2;i++){ const x=30+i*640; box(g,x,20,300,170,{fill:'var(--cpu-soft)',stroke:'var(--cpu)'}); label(g,x+14,42,`core ${i} · thread ${i}`,{fill:'var(--cpu)',weight:700}); label(g,x+14,62,`loop: c${i} += 1`,{size:12,fill:'var(--ink)'});
+      v.slot.push(box(g,x+14,76,272,64,{rx:6,fill:'var(--mem-soft)',stroke:'var(--mem)',sw:1})); label(g,x+24,94,'L1',{size:10.5,fill:'var(--mem)',weight:600});
+      label(g,x+14,236,`c${i} =`,{size:15,fill:'var(--ink)'}); v.cnt.push(label(g,x+70,240,'0',{size:28,weight:800,fill:'var(--ink)'})); }
+    v.clock=label(g,500,236,'',{anchor:'middle',size:13,fill:'var(--ink)',weight:600}); v.msg=label(g,500,280,'',{anchor:'middle',size:12.5,weight:600});
+    label(g,500,312,mode==='same'?'c0 at bytes 0–7, c1 at bytes 8–15: the same 64-byte line':'c0 and c1 each padded to 64 bytes: two separate lines',{anchor:'middle',size:11.5});
+    v.lines=[]; const mk=(txt,i)=>{ const L=S('g',{},g); box(L,0,0,240,40,{rx:5,fill:'var(--data)',stroke:'none'}); label(L,120,25,txt,{anchor:'middle',fill:'#fff',weight:700,size:12}); v.lines.push(L); return L; };
+    if(mode==='same'){ mk('line: [ c0 | c1 | … ]'); mv(v.lines[0],74,92); } else { mk('line A: [ c0 | pad … ]'); mk('line B: [ c1 | pad … ]'); mv(v.lines[0],74,92); mv(v.lines[1],714,92); } }
+  function bars(k){ const same=ROUNDS*PER, pad=2*WINDOW; $('#fs-bars').innerHTML=[['side by side',same],['padded',pad]].map(([n,x])=>`<div class="r"><span style="font-weight:${(n==='padded')===(mode==='pad')?700:500}">${n}</span><span><span class="b" style="display:block;width:${x/pad*100}%;background:var(--cpu)"></span></span><span class="n">${fmt(x)}</span></div>`).join(''); }
+  async function run(){ const c=A.ctx(); build(); bars(); let c0=0,c1=0,t=0; const upd=()=>{ v.cnt[0].textContent=fmt(c0); v.cnt[1].textContent=fmt(c1); v.clock.textContent=`simulated time: ${fmt(t)} ns`; }; upd();
+    $('#fs-cap').innerHTML='Running…';
+    if(mode==='same'){ let at=0;
+      for(let r=0;r<ROUNDS;r++){ const to=1-at; v.msg.textContent=`core ${to} wants to write: steal the line (≈ ${XFER} ns)`; v.msg.setAttribute('fill','var(--bad)');
+        if(r>0){ const L=v.lines[0]; await c.tw(520,u=>mv(L,lerp(74+at*640,74+to*640,u),92-Math.sin(u*Math.PI)*60)); } at=to; t+=XFER;
+        v.msg.textContent=`core ${at} owns the line (state M): ${PER} quick increments`; v.msg.setAttribute('fill','var(--ok)');
+        for(let k=0;k<PER;k++){ if(at===0) c0++; else c1++; t+=1; upd(); await c.wait(22); } upd(); }
+      $('#fs-cap').innerHTML=`In ${fmt(WINDOW)} ns the two threads managed <b>${fmt(c0+c1)}</b> increments. They never touch each other's counter, but the hardware tracks ownership <b>per line</b>, not per variable, so every write by one core invalidates the other's copy. Most of the time goes to moving the line. This is <b>false sharing</b>.`; }
+    else { v.msg.textContent='each core keeps its own line in state M: no messages'; v.msg.setAttribute('fill','var(--ok)');
+      await c.tw(2600,u=>{ t=Math.round(WINDOW*u); c0=t; c1=t; upd(); },true);
+      $('#fs-cap').innerHTML=`Same code, but each counter padded to a full 64-byte line. Each core owns its line and never gives it up: about one increment per nanosecond each, <b>${fmt(c0+c1)}</b> in the same ${fmt(WINDOW)} ns, ${Math.round((c0+c1)/(ROUNDS*PER))}× more. (A simple model: real slowdowns vary, but 10× or more is common for tight loops.)`; } }
+  const set=m=>{ mode=m; $('#fs-same').classList.toggle('on',m==='same'); $('#fs-pad').classList.toggle('on',m==='pad'); run(); };
+  $('#fs-same').onclick=()=>set('same'); $('#fs-pad').onclick=()=>set('pad'); $('#fs-play').onclick=run;
+  build(); bars();
+  return {enter(){ run(); }, leave(){ A.stop(); build(); }}; })();
+
+/* ======================================================================
+   13 · NUMA
+   ====================================================================== */
+demos.nu=(()=>{ const svg=$('#nu-svg'); const v={};
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); v.cores=[[],[]]; v.pg=[[],[]];
+    for(let s=0;s<2;s++){ const x=20+s*510; box(g,x,20,450,200,{stroke:'var(--cpu)'}); label(g,x+14,42,'SOCKET '+s,{fill:'var(--cpu)',weight:700,ls:'.05em'});
+      for(let i=0;i<4;i++) v.cores[s].push(box(g,x+16+i*106,56,96,64,{rx:6,fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.2})), label(g,x+64+i*106,93,'core '+(s*4+i),{anchor:'middle',size:11,fill:'var(--ink)'});
+      box(g,x+16,140,418,56,{rx:6,fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,x+225,166,'L3 + memory controller',{anchor:'middle',size:11.5,fill:'var(--ink)'}); label(g,x+225,184,'',{anchor:'middle',size:10});
+      box(g,x,260,450,100,{fill:'var(--mem-soft)',stroke:'var(--mem)'}); label(g,x+14,280,`RAM attached to socket ${s}`,{fill:'var(--mem)',weight:700,size:11.5});
+      for(let k=0;k<8;k++) v.pg[s].push(box(g,x+16+k*53,292,46,52,{rx:4,fill:'var(--surface)',stroke:'var(--line)',sw:1}));
+      S('path',{d:`M${x+225} 196 V260`,stroke:'var(--mem)','stroke-width':4},g); }
+    S('path',{d:'M470 168 H530',stroke:'var(--net)','stroke-width':6},g); label(g,500,244,'socket interconnect (UPI / Infinity Fabric)',{anchor:'middle',size:10.5,fill:'var(--net)',weight:600});
+    v.info=label(g,500,14,'',{anchor:'middle',size:12.5,weight:700}); v.fx=S('g',{},svg); }
+  const coreP=(s,i)=>[20+s*510+64+i*106,120], memP=(s,k)=>[20+s*510+39+k*53,292];
+  function path(s,i,ms,k){ const p=[coreP(s,i),[coreP(s,i)[0],150]]; if(ms!==s){ p.push([s?530:470,168],[ms?530:470,168]); } p.push([20+ms*510+225,196],[20+ms*510+225,260],memP(ms,k)); return p; }
+  async function trip(c,s,i,ms,k,d=900){ const dot=S('circle',{r:7,fill:'var(--cpu)'},v.fx); const p=path(s,i,ms,k); await c.along(d,p,(x,y)=>{ dot.setAttribute('cx',x); dot.setAttribute('cy',y); }); await c.along(d,[...p].reverse(),(x,y)=>{ dot.setAttribute('cx',x); dot.setAttribute('cy',y); }); dot.remove(); }
+  function place(arr){ for(let s=0;s<2;s++) v.pg[s].forEach((p,k)=>{ const on=arr[s].includes(k); p.setAttribute('fill',on?'var(--data-soft)':'var(--surface)'); p.setAttribute('stroke',on?'var(--data)':'var(--line)'); }); }
+  const steps=[
+    {cap:"A big server has two (or more) CPU <b>sockets</b>, and each socket has its <b>own</b> RAM. The operating system still shows one address space: any core can read any address. But not at the same cost: memory access is <b>non-uniform</b> (NUMA).",
+     run:async c=>{ v.info.textContent=''; }},
+    {cap:"Core 0 reads a page that lives in socket 0's RAM: a <b>local</b> access, about 90 ns.",
+     run:async c=>{ place([[2],[]]); v.cores[0][0].setAttribute('stroke-width',3); await trip(c,0,0,0,2); v.info.textContent='local read ≈ 90 ns'; v.info.setAttribute('fill','var(--ok)'); }},
+    {cap:"Core 0 reads a page in socket 1's RAM: the request crosses the interconnect, socket 1's memory controller serves it, and the data crosses back. A <b>remote</b> access: about 140 ns, roughly 1.5×, and the link's bandwidth is shared by every core doing it.",
+     run:async c=>{ place([[2],[5]]); v.info.textContent=''; await trip(c,0,0,1,5,1200); v.info.textContent='remote read ≈ 140 ns · about 1.5× slower'; v.info.setAttribute('fill','var(--bad)'); }},
+    {cap:"Where does a page live? Linux puts it on the socket of the thread that <b>first writes</b> it (\"first touch\"). If one thread loads a whole table, all its pages land on socket 0, and every worker on socket 1 pays remote prices, crowding the interconnect.",
+     run:async c=>{ v.cores[0][0].setAttribute('stroke-width',1.2); place([[0,1,2,3,4,5,6,7],[]]); v.info.textContent='one loader thread wrote everything → all pages on socket 0'; v.info.setAttribute('fill','var(--bad)');
+       await Promise.all([0,1,2,3].map(i=>trip(c,1,i,0,i*2+1,1100))); }},
+    {cap:"The fix in modern engines: spread the data over both sockets, cut the work into small <b>morsels</b>, and let each worker take morsels from its <b>own</b> socket's RAM (stealing remote ones only when it runs out). This is <b>morsel-driven parallelism</b> (Leis et al., SIGMOD 2014, the HyPer engine), which atlas 04 covers.",
+     run:async c=>{ place([[0,1,2,3],[4,5,6,7]]); v.info.textContent='morsels on both sockets · every worker reads locally'; v.info.setAttribute('fill','var(--ok)');
+       await Promise.all([0,1,2,3].flatMap(i=>[trip(c,0,i,0,i,800),trip(c,1,i,1,i+4,800)])); }},
+  ];
+  return Stepper('nu',steps,()=>{ build(); }); })();
+
+/* ======================================================================
+   14 · HARD DISK
+   ====================================================================== */
+demos.hd=(()=>{ const A=Anim(); const svg=$('#hd-svg'); const v={}; const CX=230, CY=210, REV=8.33, W=4, MSA=90; // ms of disk time → ms of animation
+  const TR=k=>62+k*21; let seed=5; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const arc=(r,a1,a2)=>{ const p=a=>[CX+r*Math.cos(a*Math.PI/180),CY+r*Math.sin(a*Math.PI/180)]; const [x1,y1]=p(a1),[x2,y2]=p(a2); return `M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}`; };
+  let theta=0, track=0;
+  function build(targets){ svg.innerHTML=''; const g=S('g',{},svg);
+    label(g,20,24,'PLATTER · spins at 7,200 rpm (one turn every 8.3 ms)',{fill:'var(--disk)',weight:700,size:11});
+    v.rot=S('g',{},g); S('circle',{cx:CX,cy:CY,r:180,fill:'var(--disk-soft)',stroke:'var(--disk)','stroke-width':1.5},v.rot);
+    for(let k=0;k<6;k++) S('circle',{cx:CX,cy:CY,r:TR(k),fill:'none',stroke:'var(--line)','stroke-width':1},v.rot);
+    for(let a=0;a<360;a+=30) S('path',{d:arc(176,a,a+1),stroke:'var(--disk)','stroke-width':6,fill:'none'},v.rot);
+    S('circle',{cx:CX,cy:CY,r:18,fill:'var(--surface)',stroke:'var(--disk)','stroke-width':1.5},g);
+    v.sec=targets.map(([k,phi],i)=>{ const p=S('path',{d:arc(TR(k),phi-W/2,phi+W/2),stroke:'var(--data)','stroke-width':14,fill:'none'},v.rot); return p; });
+    v.arm=S('line',{x1:540,y1:CY,x2:CX+TR(track),y2:CY,stroke:'var(--ink)','stroke-width':5,'stroke-linecap':'round'},g); S('circle',{cx:540,cy:CY,r:10,fill:'var(--ink)'},g);
+    v.head=S('rect',{x:CX+TR(track)-7,y:CY-9,width:14,height:18,rx:3,fill:'var(--cpu)'},g); label(g,540,CY+34,'arm',{anchor:'middle',size:10.5});
+    v.ph=label(g,20,412,'',{size:12.5,weight:700}); spin(); }
+  function spin(){ v.rot.setAttribute('transform',`rotate(${theta%360} ${CX} ${CY})`); }
+  function head(r){ v.arm.setAttribute('x2',CX+r); v.head.setAttribute('x',CX+r-7); }
+  function stats(s,r,x){ $('#hd-s').textContent=s.toFixed(1)+' ms'; $('#hd-r').textContent=r.toFixed(1)+' ms'; $('#hd-x').textContent=x.toFixed(2)+' ms'; $('#hd-t').textContent=(s+r+x).toFixed(1)+' ms'; }
+  async function run(kind){ const c=A.ctx(); $('#hd-rand').classList.toggle('on',kind==='rand'); $('#hd-seq').classList.toggle('on',kind==='seq'); seed=kind==='rand'?5:9;
+    const targets=kind==='rand'?Array.from({length:6},()=>[Math.floor(rnd()*6),Math.floor(rnd()*360)]):(()=>{ const p0=Math.floor(rnd()*360); return Array.from({length:6},(_,i)=>[3,p0-i*W]); })();
+    theta=0; track=0; build(targets); let S_=0,R=0,X=0; stats(0,0,0); $('#hd-cap').innerHTML='Reading…';
+    const turn=async (ms,during)=>{ const t0=theta; await c.tw(ms*MSA,u=>{ theta=t0+360*ms/REV*u; spin(); if(during) during(u); },true); };
+    for(let i=0;i<targets.length;i++){ const [k,phi]=targets[i];
+      if(k!==track||i===0){ const d=Math.abs(k-track), ms=i===0&&d===0?1:1+d*1.4; const r0=TR(track), r1=TR(k); v.ph.textContent=`page ${i+1}: seek to track ${k}`; v.ph.setAttribute('fill','var(--cpu)');
+        await turn(ms,u=>head(lerp(r0,r1,u))); track=k; S_+=ms; stats(S_,R,X); }
+      const wait=((((-phi-theta)%360)+360)%360); const ms=wait/360*REV;
+      if(ms>REV*W/360*1.01){ v.ph.textContent=`page ${i+1}: wait for the page to rotate under the head`; v.ph.setAttribute('fill','var(--warn)'); await turn(ms-REV*W/720); R+=ms-REV*W/720; stats(S_,R,X); }
+      v.ph.textContent=`page ${i+1}: read`; v.ph.setAttribute('fill','var(--ok)'); const xm=REV*W/360; await turn(xm); X+=xm; v.sec[i].setAttribute('stroke','var(--ok)'); stats(S_,R,X); }
+    const tot=S_+R+X; v.ph.textContent=`done: 6 pages in ${tot.toFixed(1)} ms`;
+    $('#hd-cap').innerHTML=kind==='rand'?`Six random pages: <b>${tot.toFixed(1)} ms</b>, nearly all of it spent moving the arm and waiting for the platter. Only ${X.toFixed(2)} ms was reading. That is about ${fmt(6000/tot)} random pages per second.`
+      :`Six pages in a row on one track: one seek and one rotational wait, then the pages stream under the head: <b>${tot.toFixed(1)} ms</b>. Sequential reading is why disks reward big scans and logs, and punish random lookups.`; }
+  $('#hd-rand').onclick=()=>run('rand'); $('#hd-seq').onclick=()=>run('seq');
+  build([]);
+  return {enter(){ run('rand'); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   15 · SSD: FLASH AND WRITE AMPLIFICATION
+   ====================================================================== */
+demos.ss=(()=>{ const svg=$('#ss-svg'); const v={}; const fEl=$('#ss-f'); let B, map, host, flash;
+  const formula=src=>{ fEl.hidden=!src; fEl.innerHTML=src?tx(src,true):''; };
+  const PX=b=>24+b*252, PY=p=>70+p*36;
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg); B=[0,1,2].map(()=>Array(8).fill(null)); map={}; host=0; flash=0; v.pg=[];
+    label(g,24,22,'FLASH · 3 blocks of 8 pages (real drives: blocks of hundreds of pages)',{fill:'var(--disk)',weight:700,size:11});
+    for(let b=0;b<3;b++){ v.blk=v.blk||[]; const r=box(g,PX(b)-6,36,236,336,{fill:'var(--disk-soft)',stroke:'var(--disk)'}); label(g,PX(b)+4,56,`block ${b} · erased as a whole`,{size:10.5,fill:'var(--disk)',weight:600});
+      v.pg.push(Array.from({length:8},(_,p)=>{ const rr=box(g,PX(b)+4,PY(p),204,28,{rx:4,fill:'var(--surface)',stroke:'var(--line)',sw:1}); const t=label(g,PX(b)+106,PY(p)+19,'free',{anchor:'middle',size:11.5}); return {rr,t}; })); }
+    box(g,790,36,194,236,{stroke:'var(--cpu)'}); label(g,800,56,'mapping table (FTL)',{size:10.5,fill:'var(--cpu)',weight:600}); label(g,800,72,'logical page → where it is',{size:10});
+    v.map={}; 'ABCDEF'.split('').forEach((n,i)=>{ label(g,806,100+i*28,n,{size:13,weight:700,fill:'var(--ink)'}); v.map[n]=label(g,830,100+i*28,'–',{size:12,fill:'var(--muted)'}); });
+    v.cnt=label(g,790,300,'',{size:12.5,fill:'var(--ink)',weight:600}); v.cnt2=label(g,790,322,'',{size:12.5,fill:'var(--ink)',weight:600}); v.fx=S('g',{},svg); counts(); }
+  function counts(){ v.cnt.textContent=`host wrote:  ${host} pages`; v.cnt2.textContent=`flash wrote: ${flash} pages`; }
+  function paint(b,p){ const s=B[b][p], e=v.pg[b][p]; if(!s){ e.rr.setAttribute('fill','var(--surface)'); e.t.textContent='free'; e.t.setAttribute('fill','var(--muted)'); return; }
+    e.rr.setAttribute('fill',s.st==='valid'?'var(--data-soft)':'var(--bad-soft)'); e.t.textContent=s.st==='valid'?s.n:`${s.n} · old, stale`; e.t.setAttribute('fill',s.st==='valid'?'var(--ink)':'var(--bad)'); }
+  function free(){ for(let b=0;b<3;b++) for(let p=0;p<8;p++) if(!B[b][p]&&!v.erasing?.includes(b)) return [b,p]; }
+  async function write(c,n,isHost=true,from){ const [b,p]=free(); const old=map[n];
+    if(from){ const g=S('g',{},v.fx); box(g,0,0,204,28,{rx:4,fill:'var(--data)',stroke:'none'}); label(g,102,19,n,{anchor:'middle',fill:'#fff',weight:700,size:12}); await c.tw(600,u=>mv(g,lerp(from[0],PX(b)+4,u),lerp(from[1],PY(p),u))); g.remove(); }
+    B[b][p]={n,st:'valid'}; paint(b,p); const e=v.pg[b][p]; e.rr.setAttribute('opacity',0); await c.tw(220,u=>e.rr.setAttribute('opacity',u));
+    if(old&&!from){ B[old[0]][old[1]].st='stale'; paint(...old); } map[n]=[b,p]; v.map[n].textContent=`block ${b}, page ${p}`; v.map[n].setAttribute('fill','var(--ink)');
+    if(isHost) host++; flash++; counts(); }
+  const steps=[
+    {cap:"Inside an SSD: flash chips divided into <b>blocks</b>, each made of <b>pages</b> (4–16 KB). Three rules: you can <b>read</b> or <b>write</b> one page, a page can be written only once, and the only way to make it writable again is to <b>erase its whole block</b> (several MB). The drive's <b>FTL</b> keeps a table of where each logical page really is.",
+     run:async c=>{ formula(''); }},
+    {cap:"The database writes six pages, A to F. They fill block 0 in order. Host writes = flash writes = 6.",
+     run:async c=>{ for(const n of 'ABCDEF') await write(c,n); }},
+    {cap:"Now it <b>updates</b> B and D. Flash can't overwrite in place, so the new versions go to free pages, the table points to them, and the old copies are marked <b>stale</b>: garbage that still occupies space.",
+     run:async c=>{ await write(c,'B'); await write(c,'D'); }},
+    {cap:"Updates to A, C and E: block 0 is full, so they go to block 1. Block 0 is now mostly stale, but its valid pages (F, B, D) keep it from being erased.",
+     run:async c=>{ for(const n of 'ACE') await write(c,n); }},
+    {cap:"Free space runs low, so the drive runs <b>garbage collection</b>: it copies block 0's still-valid pages (F, B, D) into block 1, then erases block 0 in one go. The copies are writes the database never asked for.",
+     run:async c=>{ const valid=[]; for(let p=0;p<8;p++){ const s=B[0][p]; if(s&&s.st==='valid') valid.push([s.n,p]); }
+       for(const [n,p] of valid){ v.pg[0][p].rr.setAttribute('stroke','var(--cpu)'); v.pg[0][p].rr.setAttribute('stroke-width',3); }
+       await c.wait(400); v.erasing=[0]; for(const [n,p] of valid){ B[0][p].st='moved'; await write(c,n,false,[PX(0)+4,PY(p)]); v.pg[0][p].rr.setAttribute('fill','var(--sunk)'); }
+       const fl=box(v.fx,PX(0)-6,36,236,336,{fill:'var(--warn)',stroke:'none'}); await c.tw(500,u=>fl.setAttribute('opacity',.7*(1-u))); fl.remove();
+       B[0]=Array(8).fill(null); for(let p=0;p<8;p++){ paint(0,p); v.pg[0][p].rr.setAttribute('stroke','var(--line)'); v.pg[0][p].rr.setAttribute('stroke-width',1); } v.erasing=null; }},
+    {cap:"<b>Write amplification</b>: flash wrote more than the host did. Here it is small, but on a nearly full drive under random updates, each block holds more valid pages, so garbage collection copies more: real drives often write 2–4× what the host asked, which costs speed and wears the flash out. Hence the database designs that write <b>sequentially, in big chunks</b>: write-ahead logs and LSM trees.",
+     run:async c=>{ formula(String.raw`\text{WA} = \frac{\text{pages written to flash}}{\text{pages written by the host}} = \frac{${flash}}{${host}} \approx ${(flash/host).toFixed(2)}`); }},
+  ];
+  return Stepper('ss',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   16 · NVMe QUEUES AND LITTLE'S LAW
+   ====================================================================== */
+demos.nv=(()=>{ const A=Anim(); const svg=$('#nv-svg'); const v={}; const DIES=8, SVC=80; let QD=1;
+  const model=q=>{ const lam=Math.min(q,DIES)/SVC*1e6; return {lam,W:q/lam*1e6}; };
+  function build(){ svg.innerHTML=''; const g=S('g',{},svg);
+    box(g,16,30,150,240,{stroke:'var(--cpu)',fill:'var(--cpu-soft)'}); label(g,91,56,'DATABASE',{anchor:'middle',fill:'var(--cpu)',weight:700,size:11.5}); label(g,91,74,'threads issuing reads',{anchor:'middle',size:10}); label(g,91,170,QD+' in flight',{anchor:'middle',size:16,weight:700,fill:'var(--ink)'});
+    box(g,196,30,110,240,{stroke:'var(--net)'}); label(g,251,52,'submission',{anchor:'middle',size:10.5,fill:'var(--net)',weight:600}); label(g,251,66,'queue',{anchor:'middle',size:10.5,fill:'var(--net)',weight:600});
+    box(g,336,16,500,268,{fill:'var(--disk-soft)',stroke:'var(--disk)'}); label(g,350,36,'NVMe SSD · 8 flash dies work in parallel · 80 µs per read',{fill:'var(--disk)',weight:700,size:11});
+    v.die=Array.from({length:DIES},(_,i)=>{ const x=350+(i%4)*120, y=50+Math.floor(i/4)*114; const r=box(g,x,y,108,100,{rx:6,stroke:'var(--disk)',sw:1.2}); label(g,x+10,y+18,'die '+i,{size:10.5}); const bar=box(g,x+10,y+80,0,10,{rx:3,fill:'var(--disk)',stroke:'none'}); const d=S('circle',{cx:x+54,cy:y+50,r:9,fill:'var(--cpu)',opacity:0},g); return {r,bar,d,x,y}; });
+    box(g,866,30,118,240,{stroke:'var(--ok)'}); label(g,925,52,'completed',{anchor:'middle',size:10.5,fill:'var(--ok)',weight:600}); v.done=label(g,925,150,'0',{anchor:'middle',size:24,weight:800,fill:'var(--ink)'}); v.rate=label(g,925,180,'',{anchor:'middle',size:10.5}); v.clk=label(g,925,250,'',{anchor:'middle',size:10.5});
+    v.q=S('g',{},g); }
+  function bars(){ const m=model(QD), mx=model(32); $('#nv-bars').innerHTML=[['throughput',m.lam,mx.lam,fmt(m.lam)+' reads/s','var(--ok)'],['latency per read',m.W,mx.W,fmt(m.W)+' µs','var(--bad)']].map(([n,x,M,t,c])=>`<div class="r"><span>${n}</span><span><span class="b" style="display:block;width:${x/M*100}%;background:${c}"></span></span><span class="n">${t}</span></div>`).join('');
+    const ft=n=>fmt(n).replace(/,/g,'{,}'); $('#nv-f').innerHTML=tx(String.raw`\lambda = \frac{L}{W} = \frac{${QD}}{${ft(m.W)}\,\mu\text{s}} = ${ft(m.lam)}\ \text{reads/s}`,true);
+    $('#nv-cap').innerHTML=QD===1?'<b>One read in flight</b>: the thread waits 80 µs for each answer, so one die works and seven sit idle. 12,500 reads per second from a drive that can do 100,000.'
+      :QD<DIES?`<b>${QD} reads in flight</b>: ${QD} dies busy, ${DIES-QD} idle. Each read still takes 80 µs, but ${QD}× as many finish per second.`
+      :QD===DIES?'<b>8 in flight</b>: every die is busy. Maximum throughput, and no read waits in the queue.'
+      :`<b>${QD} in flight</b>: the dies were already saturated at 8. Throughput stays at 100,000/s; the extra ${QD-DIES} requests wait in the queue, so each read now takes ${fmt(model(QD).W)} µs. More queue depth past saturation only adds latency.`; }
+  async function loop(){ const c=A.ctx(); build(); bars(); let t=0, done=0, last=performance.now(); const busy=Array(DIES).fill(null), queue=[]; let out=0;
+    const frame=()=>new Promise(res=>requestAnimationFrame(res));
+    while(c.live()){ await frame(); if(!c.live()) return; const now=performance.now(); const dt=Math.min(50,now-last)*SPEED/10; last=now; t+=dt;
+      for(let i=0;i<DIES;i++){ const b=busy[i]; if(b!=null&&t>=b){ busy[i]=null; done++; out--; } }
+      while(out<QD){ queue.push(t); out++; }
+      for(let i=0;i<DIES&&queue.length;i++) if(busy[i]==null){ queue.shift(); busy[i]=t+SVC; }
+      v.die.forEach((d,i)=>{ const b=busy[i]; d.d.setAttribute('opacity',b==null?0:1); d.r.setAttribute('fill',b==null?'var(--surface)':'var(--cpu-soft)'); d.bar.setAttribute('width',b==null?0:Math.max(0,88*(1-(b-t)/SVC))); });
+      v.q.innerHTML=''; queue.forEach((_,k)=>{ if(k<24) box(v.q,206,258-k*9,90,7,{rx:2,fill:'var(--cpu)',stroke:'none'}); });
+      v.done.textContent=fmt(done); v.rate.textContent=t>200?`≈ ${fmt(done/t*1e6)} reads/s`:''; v.clk.textContent=`t = ${fmt(t)} µs`; } }
+  $('#nv-q').oninput=e=>{ QD=+e.target.value; $('#nv-qv').textContent=QD; loop(); };
+  build(); bars();
+  return {enter(){ loop(); }, leave(){ A.stop(); }}; })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
