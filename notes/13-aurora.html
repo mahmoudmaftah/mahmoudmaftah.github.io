@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>13 · Aurora and cloud-native OLTP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide" data-title="13 · Aurora and cloud-native OLTP">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 13</b> · cloud-native transactional databases · interview track</div>
+  <h1>Aurora and<br>cloud-native OLTP</h1>
+  <p class="lede">A classic database writes pages, logs and copies of both, then mirrors all of it to a standby. In the cloud, every one of those writes crosses a network, and the <b>network becomes the bottleneck</b>. Amazon Aurora’s answer is to send only the <b>redo log</b> to a storage service that keeps six copies across three availability zones and builds the pages itself: <b>the log is the database</b>. This atlas follows that idea from the write path to commits, crash recovery, read replicas, and the systems that copied it.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · The write path</h3><p>Why mirrored MySQL amplifies writes, and what Aurora sends instead. Six copies, write quorum 4, read quorum 3.</p></div>
+    <div class="card"><h3>2 · Storage that applies the log</h3><p>What a storage node does with each redo record, in the foreground and in the background.</p></div>
+    <div class="card"><h3>3 · Commits, recovery, replicas</h3><p>Durability tracked by LSN points instead of consensus rounds; replicas that share the storage.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--cpu)"></i>database instance (compute)</span>
+    <span><i style="background:var(--disk)"></i>storage, segments</span>
+    <span><i style="background:var(--net)"></i>network, log records in flight</span>
+    <span><i style="background:var(--data)"></i>pages</span>
+    <span><i style="background:var(--ok)"></i>acknowledged, durable</span>
+    <span><i style="background:var(--bad)"></i>failure</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Verbitski et al., <i>Amazon Aurora: Design Considerations for High Throughput Cloud-Native Relational Databases</i> (SIGMOD 2017); Verbitski et al., <i>Amazon Aurora: On Avoiding Distributed Consensus for I/Os, Commits, and Membership Changes</i> (SIGMOD 2018); Antonopoulos et al., <i>Socrates: The New SQL Server in the Cloud</i> (SIGMOD 2019); Cao et al., <i>PolarFS</i> (VLDB 2018); Neon’s architecture documentation. Builds on 11 (WAL and ARIES) and F8 (quorums, partial failure). Product details after 2018 are from public announcements and may have changed.</p>
+</div>
+</section>
+
+<section class="slide" data-title="1 · The network is the bottleneck" data-demo="wa">
+<div class="in">
+  <div class="eyebrow"><b>13 · 1 The write path</b> · five kinds of writes vs one</div>
+  <h2>Mirrored MySQL sends every byte several times; Aurora sends only the log</h2>
+  <div class="panel">
+    <svg id="wa-svg" viewBox="0 0 1000 390" role="img" aria-label="Mirrored MySQL writing pages, logs and copies to four volumes, then Aurora writing only redo records to six storage nodes"></svg>
+    <div class="formula" id="wa-f" hidden></div>
+    <p class="cap" id="wa-cap"></p>
+    <div class="ctrls"><button class="btn" id="wa-prev">← Previous</button><button class="btn" id="wa-next">Next →</button><button class="btn" id="wa-auto">▶ Auto</button><button class="btn" id="wa-re">↺ Replay step</button><span class="cnt" id="wa-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>In the cloud, <b>the network is the bottleneck</b>.</li><li>Mirrored MySQL: <b>5 kinds of writes × 4 copies</b>.</li><li>Aurora sends <b>only redo records</b>, never pages.</li><li>Durable at <b>4 of 6</b> acknowledgements.</li><li>Paper result: <b>35×</b> more transactions, <b>7.7×</b> fewer I/Os per transaction.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="2 · Six copies, quorum 4 of 6" data-demo="qr">
+<div class="in">
+  <div class="eyebrow"><b>13 · 1 The write path</b> · three zones, two copies each</div>
+  <h2>Survive a whole zone for writes, and a zone plus one node for reads</h2>
+  <div class="panel">
+    <svg id="qr-svg" viewBox="0 0 1000 390" role="img" aria-label="Six copies of a segment across three availability zones, a write quorum of four, a read quorum of three, and the failures each survives"></svg>
+    <div class="formula" id="qr-f" hidden></div>
+    <p class="cap" id="qr-cap"></p>
+    <div class="ctrls"><button class="btn" id="qr-prev">← Previous</button><button class="btn" id="qr-next">Next →</button><button class="btn" id="qr-auto">▶ Auto</button><button class="btn" id="qr-re">↺ Replay step</button><span class="cnt" id="qr-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>10 GB segments</b>, <b>6 copies</b>, <b>2 per zone</b>, 3 zones.</li><li>Write quorum <b>4</b>, read quorum <b>3</b>: <span data-tex='V_r+V_w>V'></span>, <span data-tex='V_w>V/2'></span>.</li><li>Lose a <b>zone</b>: still writes.</li><li>Lose <b>AZ+1</b>: still reads, no data lost.</li><li>Small segments, <b>fast repair</b>, double failure unlikely.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="3 · The log is the database" data-demo="lg">
+<div class="in">
+  <div class="eyebrow"><b>13 · 2 Storage that applies the log</b> · inside one storage node</div>
+  <h2>Storage nodes turn redo records into pages, off the commit path</h2>
+  <div class="panel">
+    <svg id="lg-svg" viewBox="0 0 1000 390" role="img" aria-label="A storage node receiving redo records, persisting and acknowledging them, filling gaps from peers, coalescing pages, and backing up to S3"></svg>
+    <div class="formula" id="lg-f" hidden></div>
+    <p class="cap" id="lg-cap"></p>
+    <div class="ctrls"><button class="btn" id="lg-prev">← Previous</button><button class="btn" id="lg-next">Next →</button><button class="btn" id="lg-auto">▶ Auto</button><button class="btn" id="lg-re">↺ Replay step</button><span class="cnt" id="lg-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>The log is the database</b>; pages are a cache of the log applied.</li><li>Commit path: <b>receive, persist, acknowledge</b>.</li><li>Background: <b>sort, gossip, coalesce</b>.</li><li>Background: <b>back up to S3, garbage-collect, scrub</b>.</li><li>Pages built <b>on demand</b> if a read needs them.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="4 · Commits and recovery without consensus" data-demo="cm">
+<div class="in">
+  <div class="eyebrow"><b>13 · 3 Commits, recovery, replicas</b> · points on the log</div>
+  <h2>Durability is a point on the log, not a round of votes</h2>
+  <div class="panel">
+    <svg id="cm-svg" viewBox="0 0 1000 390" role="img" aria-label="Log records with acknowledgement counts, the volume complete LSN and volume durable LSN advancing, a commit acknowledged, and a crash truncating the log"></svg>
+    <div class="formula" id="cm-f" hidden></div>
+    <p class="cap" id="cm-cap"></p>
+    <div class="ctrls"><button class="btn" id="cm-prev">← Previous</button><button class="btn" id="cm-next">Next →</button><button class="btn" id="cm-auto">▶ Auto</button><button class="btn" id="cm-re">↺ Replay step</button><span class="cnt" id="cm-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>One writer hands out <b>LSNs</b>; no consensus on each write.</li><li><b>VCL</b>: everything below is durable.</li><li><b>CPL</b>: end of a mini-transaction.</li><li><b>VDL</b> = highest CPL ≤ VCL.</li><li>Commit acknowledged when <b>VDL ≥ commit LSN</b>, asynchronously.</li><li>Recovery: <b>truncate above VDL</b>, open, undo in background.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="5 · Read replicas and failover" data-demo="rp">
+<div class="in">
+  <div class="eyebrow"><b>13 · 3 Commits, recovery, replicas</b> · one volume, many readers</div>
+  <h2>Replicas share the storage, so they only need the log stream</h2>
+  <div class="panel">
+    <svg id="rp-svg" viewBox="0 0 1000 390" role="img" aria-label="A writer streaming log records to shared storage and to read replicas, replicas applying records only to cached pages, single-segment reads, and a failover"></svg>
+    <div class="formula" id="rp-f" hidden></div>
+    <p class="cap" id="rp-cap"></p>
+    <div class="ctrls"><button class="btn" id="rp-prev">← Previous</button><button class="btn" id="rp-next">Next →</button><button class="btn" id="rp-auto">▶ Auto</button><button class="btn" id="rp-re">↺ Replay step</button><span class="cnt" id="rp-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Up to <b>15 replicas</b> share one storage volume.</li><li>Replicas apply records <b>only to cached pages</b>, up to VDL.</li><li>Replica lag: <b>milliseconds</b>.</li><li>Normal reads go to <b>one up-to-date copy</b>, no quorum.</li><li>Failover: <b>promote a replica</b>, nothing to copy.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="6 · The family: Socrates, Neon, PolarDB">
+<div class="in">
+  <div class="eyebrow"><b>13 · 4 The family</b> · the same split, drawn differently</div>
+  <h2>Everyone now separates compute from a log-aware storage service</h2>
+  <div class="panel" style="padding:18px 22px">
+  <table class="tbl" style="width:100%;border-collapse:collapse;font-size:14.5px">
+    <thead><tr><th style="text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">System</th><th style="text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Where the log goes</th><th style="text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Who builds pages</th><th style="text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Distinctive idea</th></tr></thead>
+    <tbody>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top"><b>Aurora</b> (AWS, paper 2017)</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Redo records to 6 storage nodes in 3 zones, quorum 4/6</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Storage nodes, in the background</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">The log is the database; no consensus on the I/O path</td></tr>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top"><b>Socrates</b> (Azure SQL Hyperscale, 2019)</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">A separate <b>log service</b> with a fast landing zone</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Page servers, each owning a partition</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Separates <b>durability</b> (the log) from <b>availability</b> (copies of pages)</td></tr>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top"><b>Neon</b> (serverless PostgreSQL)</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top"><b>Safekeepers</b> agree on the WAL with Paxos</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Pageservers, with history kept in object storage</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Copy-on-write <b>branches</b> of a whole database; compute scales to zero</td></tr>
+      <tr><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top"><b>PolarDB</b> (Alibaba, 2018)</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">A shared distributed file system (PolarFS)</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">The database instance, as usual</td><td style="padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top">Fast shared storage over <b>RDMA</b>, user-space I/O</td></tr>
+    </tbody>
+  </table>
+  <p class="cap" style="margin-top:14px">Later Aurora products extend the same storage: <b>Serverless v2</b> resizes compute in small steps, <b>Global Database</b> replicates the storage across regions, <b>Limitless Database</b> shards writes across many writers, and <b>Aurora DSQL</b> (announced 2024) is a distributed, multi-region SQL service with optimistic concurrency control. The common lesson: once storage understands the log, replicas, backups, branches and recovery become cheap storage operations instead of database work.</p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul>
+    <li>All of them <b>separate compute from storage</b> and ship the <b>log</b>, not pages.</li>
+    <li>Socrates: <b>durability</b> (log service) apart from <b>availability</b> (page servers).</li>
+    <li>Neon: <b>safekeepers</b> (Paxos on the WAL), <b>pageservers</b>, <b>branches</b>.</li>
+    <li>PolarDB: shared storage over <b>RDMA</b>.</li>
+  </ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="7 · In the interview">
+<div class="in">
+  <div class="eyebrow"><b>13 · 5 In the interview</b> · questions you can expect</div>
+  <h2>Say what it buys, then what it costs</h2>
+  <div class="grid g2">
+    <div class="card"><h3>What Aurora buys</h3><p>Far less network traffic per write (only redo records). Durability across a zone failure. Recovery in seconds, because redo is not replayed at startup. Up to 15 replicas without copying data. Backups that run continuously in storage, off the database’s path.</p></div>
+    <div class="card"><h3>What it costs</h3><p>One writer per cluster in the classic design, so write throughput is bounded by one instance. Storage nodes must understand the database’s log format, which ties the engine to the storage. Replicas are slightly behind. Six copies cost more raw storage than two.</p></div>
+  </div>
+  <div class="recall" style="margin-top:14px">
+    <details><summary>“Why does Aurora not write data pages from the database instance?”</summary><p>Because in the cloud every write crosses the network, and pages are large and written repeatedly. Redo records are small and already contain everything needed to rebuild the page, so the storage tier applies them itself.</p></details>
+    <details><summary>“Why six copies and not three?”</summary><p>With three copies across three zones, losing one zone plus one unrelated node leaves one copy and the data can be lost. Six copies with quorums 4/6 and 3/6 survive a zone for writes and a zone plus one node for reads, which the paper calls “AZ+1”.</p></details>
+    <details><summary>“How does Aurora commit without two-phase commit or Paxos on every write?”</summary><p>Each record is durable once 4 of 6 segments acknowledge it. The instance tracks the highest point below which everything is durable (VCL, then VDL at mini-transaction boundaries) and acknowledges a commit when VDL passes its commit record. There is one writer, so no votes are needed to order records.</p></details>
+    <details><summary>“What happens when the writer crashes?”</summary><p>A new instance asks a read quorum of each protection group for its state, recomputes VDL, and truncates records above it. The database opens almost immediately; storage applies redo on demand, and the undo of in-flight transactions happens in the background.</p></details>
+    <details><summary>“How would you scale writes beyond one instance?”</summary><p>Shard the data across writers (what Limitless does), or use a distributed design with its own concurrency control across nodes (what DSQL and systems like Spanner or CockroachDB do), at the cost of cross-shard transactions.</p></details>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Aurora: summary">
+<div class="in">
+  <div class="eyebrow"><b>13 · summary</b> · the thread through this atlas</div>
+  <h2>Aurora and cloud-native OLTP</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Network first</h3><p>In the cloud, I/O crosses the network. Mirrored MySQL writes pages, double-write buffer, redo, binlog and metadata, then mirrors them. Aurora sends only redo records.</p></div>
+    <div class="card"><h3>Quorums</h3><p>Data in 10 GB segments, six copies in three zones. Write quorum 4, read quorum 3. Survives a zone for writes, a zone plus one node for reads. Small segments repair in seconds.</p></div>
+    <div class="card"><h3>The log is the database</h3><p>Storage nodes persist and acknowledge records (foreground), then fill gaps from peers, coalesce pages, back up to S3, collect garbage and scrub (background).</p></div>
+    <div class="card"><h3>LSN points</h3><p>VCL: everything below is durable. VDL: highest mini-transaction end at or below VCL. A commit is acknowledged when VDL passes its record, asynchronously.</p></div>
+    <div class="card"><h3>Recovery and replicas</h3><p>No redo replay at startup: truncate above VDL and open. Replicas share storage, apply records only to cached pages, and lag by milliseconds. Reads normally go to one up-to-date segment.</p></div>
+    <div class="card"><h3>The family</h3><p>Socrates splits log and page servers; Neon puts the WAL on Paxos safekeepers and adds branches; PolarDB shares storage over RDMA. The shared lesson: make storage log-aware.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>13 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Which writes does mirrored MySQL send for one update, and which does Aurora send?</summary><p>MySQL: the redo log, the binlog, the data page, the double-write copy of the page and metadata, each to a primary volume, its mirror, the standby’s volume and its mirror. Aurora: only redo records, to six storage nodes.</p></details>
+    <details><summary>State the two quorum conditions and check them for Aurora.</summary><p>V_r + V_w > V (every read meets the latest write) and V_w > V/2 (two writes always overlap). With V = 6, V_w = 4, V_r = 3: 7 > 6 and 4 > 3.</p></details>
+    <details><summary>What does “AZ+1” mean?</summary><p>Losing a whole availability zone and one more node elsewhere. Aurora keeps reading after AZ+1 (3 copies left) and keeps writing after losing one AZ (4 copies left).</p></details>
+    <details><summary>Why are segments only 10 GB?</summary><p>A small segment is repaired in seconds over a fast network, so the window in which a second failure could break the quorum is tiny.</p></details>
+    <details><summary>Which storage-node steps are on the commit path?</summary><p>Only receiving the record into the incoming queue and persisting it to disk before acknowledging. Sorting, gossip, coalescing, backup, garbage collection and scrubbing run in the background.</p></details>
+    <details><summary>Define VCL and VDL.</summary><p>VCL: the highest LSN below which every record is durable (4 of 6 acknowledgements). VDL: the highest consistency point (end of a mini-transaction) at or below VCL.</p></details>
+    <details><summary>When is a commit acknowledged to the client?</summary><p>When VDL reaches or passes the commit record’s LSN. The worker thread does not wait; commits sit in a queue that is released as VDL advances.</p></details>
+    <details><summary>Why is Aurora’s crash recovery fast?</summary><p>It does not replay redo at startup. It recomputes VDL from read quorums, truncates later records, and opens; pages are rebuilt by storage as they are read, and undo runs in the background.</p></details>
+    <details><summary>What does a read replica do with a log record for a page it has not cached?</summary><p>Nothing: it discards it, because storage already has the record. It applies records only to pages in its buffer cache, and only up to VDL, in whole mini-transactions.</p></details>
+    <details><summary>Name one distinctive idea of Socrates, Neon and PolarDB.</summary><p>Socrates: a separate log service, so durability and availability are handled apart. Neon: WAL on Paxos safekeepers and copy-on-write branches. PolarDB: shared storage accessed over RDMA.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+const fadeIn=(c,el,d=280)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+function opNode(p,cx,y,w,h,t,s,col){ const g=S('g',{},p); const r=box(g,cx-w/2,y,w,h,{rx:8,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.6});
+  label(g,cx,y+(s?h/2-2:h/2+5),t,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); if(s) label(g,cx,y+h/2+13,s,{anchor:'middle',size:10,fill:'var(--muted)'});
+  return {g,r,cx,y,w,h,col}; }
+const sup=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]).join('');
+const pow10=e=>'10'+sup(e);
+const cellAt=(p,x,y,t,o={})=>{ const g=S('g',{},p); g.bx=box(g,x,y,o.w||34,o.h||28,{rx:4,fill:o.fill||'var(--data-soft)',stroke:o.stroke||'var(--data)',sw:o.sw||1.1}); g.t=label(g,x+(o.w||34)/2,y+(o.h||28)/2+5,String(t),{anchor:'middle',size:o.size||12,weight:800,fill:'var(--ink)'}); return g; };
+function focusNodes(N,ids,col='var(--ok)'){ for(const k in N){ const on=ids.includes(k); N[k].r.setAttribute('stroke-width',on?3.2:1.6); N[k].r.setAttribute('stroke',on?col:`var(--${N[k].col})`); } }
+/* a block of code lines with per-line highlight */
+function codeBlock(p,x,y,lines,o={}){ const lh=o.lh||20, size=o.size||12, w=o.w||330; const g=S('g',{},p);
+  box(g,x,y,w,lines.length*lh+12,{rx:6,fill:'var(--sunk)',stroke:'none'});
+  const L=lines.map((t,i)=>{ const lg=S('g',{},g); const cm=t.trim().startsWith('//');
+    const hl=box(lg,x+3,y+6+i*lh,w-6,lh,{rx:3,fill:'var(--cpu-soft)',stroke:'none'}); hl.setAttribute('opacity',0);
+    label(lg,x+10,y+6+i*lh+lh*.7,t,{size,fill:cm?'var(--muted)':'var(--ink)',weight:cm?500:600}); if(o.hidden) lg.setAttribute('opacity',0); return {g:lg,hl}; });
+  return {g,L,on(i,col){ L.forEach((l,j)=>l.hl.setAttribute('opacity',j===i?1:0)); if(L[i]) L[i].hl.setAttribute('fill',col||'var(--cpu-soft)'); }, off(){ L.forEach(l=>l.hl.setAttribute('opacity',0)); }}; }
+
+const reveal=(c,g,d=300)=>{ g.setAttribute('opacity',0); return fadeIn(c,g,d); };
+const nodeBox=(p,x,y,w,h,t,col,sub)=>{ const g=S('g',{},p); g.r=box(g,x,y,w,h,{rx:8,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.6}); g.t=label(g,x+w/2,y+(sub?h/2-3:h/2+5),t,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); if(sub) g.s=label(g,x+w/2,y+h/2+13,sub,{anchor:'middle',size:10.5,fill:'var(--muted)'}); g.cx=x+w/2; g.cy=y+h/2; g.x=x; g.y=y; g.w=w; g.h=h; return g; };
+const setCol=(g,col,sw=1.6)=>{ g.r.setAttribute('fill',`var(--${col}-soft)`); g.r.setAttribute('stroke',`var(--${col})`); g.r.setAttribute('stroke-width',sw); };
+
+demos.wa=(()=>{ const svg=$('#wa-svg'); let v={}; const formula=fmla('wa-f');
+  function build(){ svg.innerHTML=''; v={}; v.g=S('g',{},svg); v.fx=S('g',{},svg); v.cnt=S('g',{},svg); }
+  function mysql(){ build(); const g=v.g;
+    [[40,'AVAILABILITY ZONE 1'],[520,'AVAILABILITY ZONE 2']].forEach(([x,t])=>{ box(g,x,30,440,330,{rx:12,fill:'var(--sunk)',stroke:'var(--line)',sw:1}); label(g,x+16,54,t,{size:10.5,weight:800,fill:'var(--muted)'}); });
+    v.p=nodeBox(g,150,80,220,60,'primary instance','cpu','MySQL');
+    v.e1=nodeBox(g,80,250,150,60,'EBS volume','disk'); v.m1=nodeBox(g,290,250,150,60,'EBS mirror','disk');
+    v.s=nodeBox(g,630,80,220,60,'standby instance','cpu','MySQL');
+    v.e2=nodeBox(g,560,250,150,60,'EBS volume','disk'); v.m2=nodeBox(g,770,250,150,60,'EBS mirror','disk'); }
+  function aurora(){ build(); const g=v.g;
+    ['A','B','C'].forEach((z,i)=>{ const x=40+i*320; box(g,x,170,280,190,{rx:12,fill:'var(--sunk)',stroke:'var(--line)',sw:1}); label(g,x+16,194,'AVAILABILITY ZONE '+z,{size:10.5,weight:800,fill:'var(--muted)'}); });
+    v.p=nodeBox(g,390,40,220,60,'primary instance','cpu','Aurora MySQL');
+    v.N=[]; for(let i=0;i<6;i++){ const z=Math.floor(i/2), x=60+z*320+(i%2)*130; v.N.push(nodeBox(g,x,240,110,60,'storage node','disk','copy '+(i+1))); } }
+  const kinds=[['redo log','net'],['binlog','warn'],['data page','data'],['double-write','data'],['metadata','muted']];
+  const steps=[
+    {cap:'A classic high-availability MySQL setup in the cloud. The primary writes to an <b>EBS</b> network volume, which EBS mirrors; a <b>standby</b> in a second availability zone receives every write and keeps its own volume and mirror. Each arrow in this picture is a network round trip.',
+     run:async c=>{ mysql(); formula(''); for(const k of ['p','e1','m1','s','e2','m2']) await reveal(c,v[k],200); }},
+    {cap:'One update produces <b>five kinds of writes</b>: the redo log, the binary log for replication, the data page itself, a second copy of the page in the <b>double-write buffer</b> (to survive torn pages), and metadata files. Each goes to the volume, then to its mirror, then to the standby, then to the standby’s mirror. Several of these steps are sequential and synchronous, so latency adds up and the network carries the same bytes many times.',
+     run:async c=>{ for(const [t,k] of kinds){ const col=k==='muted'?'var(--muted)':`var(--${k})`;
+         await Promise.all([chipFly(c,v.fx,t,[[v.p.cx,v.p.cy+30],[v.e1.cx,v.e1.cy]],col,450),chipFly(c,v.fx,t,[[v.p.cx,v.p.cy+30],[v.s.cx-110,v.s.cy]],col,450)]);
+         await Promise.all([chipFly(c,v.fx,t,[[v.e1.cx,v.e1.cy],[v.m1.cx,v.m1.cy]],col,300),chipFly(c,v.fx,t,[[v.s.cx,v.s.cy+30],[v.e2.cx,v.e2.cy]],col,300)]);
+         await chipFly(c,v.fx,t,[[v.e2.cx,v.e2.cy],[v.m2.cx,v.m2.cy]],col,300); }
+       const x=S('g',{},v.cnt); label(x,500,385,'5 kinds of writes × 4 copies, several of them in sequence',{anchor:'middle',size:13,weight:800,fill:'var(--bad)'}); await reveal(c,x); }},
+    {cap:'Aurora removes all of it. The database instance writes <b>only redo log records</b>, never pages, binlog or double-write copies (unless you enable the binlog for external replication). Records go to <b>six storage nodes</b>, two in each of three availability zones, all in parallel.',
+     run:async c=>{ aurora(); await reveal(c,v.p); for(const n of v.N) await reveal(c,n,120);
+       await Promise.all(v.N.map((n,i)=>chipFly(c,v.fx,'redo',[[v.p.cx,v.p.cy+30],[n.cx,n.cy]],'var(--net)',500+i*40))); }},
+    {cap:'The write is durable as soon as <b>any four of the six</b> nodes acknowledge it; the two slowest are not waited for, which also hides stragglers. Pages are built later by the storage nodes from the log. In the 2017 paper’s write-only benchmark, Aurora sustained <b>35 times more transactions</b> than mirrored MySQL while doing <b>7.7 times fewer I/Os per transaction</b> on the database instance.',
+     run:async c=>{ for(const i of [0,3,4,1]){ setCol(v.N[i],'ok',2.6); await c.wait(220); }
+       const t=S('g',{},v.cnt); label(t,500,150,'4 of 6 acknowledged: durable',{anchor:'middle',size:14,weight:800,fill:'var(--ok)'}); await reveal(c,t);
+       formula(String.raw`\text{MySQL: } 5 \text{ kinds of writes} \times 4 \text{ copies} \qquad \text{Aurora: } 1 \text{ kind (redo)} \times 6 \text{ copies},\ \text{wait for } 4`); }},
+  ];
+  return Stepper('wa',steps,()=>{ build(); formula(''); }); })();
+
+demos.qr=(()=>{ const svg=$('#qr-svg'); let v={}; const formula=fmla('qr-f');
+  function build(){ svg.innerHTML=''; v={N:[]}; const g=S('g',{},svg); v.g=g;
+    ['A','B','C'].forEach((z,i)=>{ const x=40+i*320; v['z'+z]=box(g,x,60,280,200,{rx:12,fill:'var(--sunk)',stroke:'var(--line)',sw:1}); label(g,x+16,84,'AVAILABILITY ZONE '+z,{size:10.5,weight:800,fill:'var(--muted)'}); });
+    for(let i=0;i<6;i++){ const z=Math.floor(i/2), x=60+z*320+(i%2)*130; v.N.push(nodeBox(g,x,130,110,70,'copy '+(i+1),'disk','10 GB segment')); }
+    v.fx=S('g',{},svg); v.msg=S('g',{},svg); }
+  function msg(t,col){ v.msg.innerHTML=''; const g=S('g',{},v.msg); label(g,500,300,t,{anchor:'middle',size:14,weight:800,fill:`var(--${col})`}); return g; }
+  function sub(t){ const g=S('g',{},v.msg); label(g,500,328,t,{anchor:'middle',size:12.5,fill:'var(--muted)'}); return g; }
+  const kill=i=>{ setCol(v.N[i],'bad',2.4); v.N[i].s.textContent='down'; };
+  const steps=[
+    {cap:'Aurora cuts the database volume into <b>10 GB segments</b>. Each segment has <b>six copies</b>, two in each of three availability zones; the six copies form a <b>protection group</b>, and a volume is many protection groups. Why two per zone? Because zones fail as a whole (power, network, flood), and a zone failure must not be the end of the data.',
+     run:async c=>{ build(); formula(''); for(const n of v.N) await reveal(c,n,150); }},
+    {cap:'A write must reach a <b>write quorum</b> of 4 copies; a read must consult a <b>read quorum</b> of 3. Any 3 copies overlap any 4 in at least one copy, so a quorum read always meets the latest write, and any two write quorums overlap, so two conflicting writes cannot both succeed.',
+     run:async c=>{ for(const i of [0,2,3,5]) setCol(v.N[i],'ok',2.6); await reveal(c,msg('write quorum: copies 1, 3, 4, 6','ok')); await c.wait(500);
+       for(const i of [1,2,4]){ v.N[i].r.setAttribute('stroke-dasharray','6 4'); v.N[i].r.setAttribute('stroke','var(--cpu)'); v.N[i].r.setAttribute('stroke-width',3); } await reveal(c,sub('read quorum: copies 2, 3, 5, which share copy 3 with the write'));
+       formula(String.raw`V = 6,\ V_w = 4,\ V_r = 3: \qquad V_r + V_w = 7 > 6 \quad \text{and} \quad V_w = 4 > \tfrac{V}{2} = 3`); }},
+    {cap:'Availability zone C goes down: copies 5 and 6 are lost at once. Four copies remain, which is still a write quorum. The database keeps <b>reading and writing</b> through the loss of an entire zone.',
+     run:async c=>{ build(); await c.wait(50); v.zC.setAttribute('fill','var(--bad-soft)'); kill(4); kill(5); await reveal(c,msg('zone C lost: 4 copies left, reads and writes continue','ok')); }},
+    {cap:'Now one more node fails in zone A while C is still down: the paper calls this <b>AZ+1</b>. Three copies remain: enough for a read quorum, not for writes. No data is lost, and the database can rebuild the missing copies from the three survivors. With only three copies in total (one per zone), the same event would leave one copy, and nothing to check it against.',
+     run:async c=>{ kill(0); await reveal(c,msg('zone C + 1 node lost: 3 copies left, reads continue, no data lost','warn')); await reveal(c,sub('3 copies in total (1 per zone) would leave 1 copy here')); }},
+    {cap:'Why such small segments? A 10 GB segment can be copied in about <b>10 seconds on a 10 Gbit/s link</b>. Repair is so quick that a second failure inside the repair window is very unlikely, so the quorum is almost never at risk. The same trick lets operators drain a node for maintenance, or move hot segments, as if a failure had happened.',
+     run:async c=>{ build(); await c.wait(50); kill(4); await reveal(c,msg('copy 5 lost: rebuild it from a healthy copy','warn'));
+       await chipFly(c,v.fx,'10 GB in ≈ 10 s',[[v.N[3].cx,v.N[3].cy],[v.N[4].cx,v.N[4].cy]],'var(--net)',1400); setCol(v.N[4],'ok',2.6); v.N[4].s.textContent='repaired'; await reveal(c,sub('short repair window, so a double failure is unlikely'));
+       formula(String.raw`P(\text{quorum lost}) \approx P(\text{2nd failure within the repair time}) \qquad \text{repair} \approx \frac{10\ \text{GB}}{10\ \text{Gbit/s}} \approx 10\ \text{s}`); }},
+  ];
+  return Stepper('qr',steps,()=>{ build(); formula(''); }); })();
+
+demos.lg=(()=>{ const svg=$('#lg-svg'); let v={}; const formula=fmla('lg-f');
+  const ST=[['1','incoming queue'],['2','hot log on disk'],['3','sort, find gaps'],['4','gossip with peers'],['5','coalesce into pages'],['6','back up to S3'],['7','garbage-collect'],['8','scrub (checksums)']];
+  function build(){ svg.innerHTML=''; v={S:[]}; const g=S('g',{},svg); v.g=g;
+    v.db=nodeBox(g,30,40,170,60,'database instance','cpu');
+    box(g,240,20,560,340,{rx:14,fill:'var(--sunk)',stroke:'var(--disk)',sw:1.5}); label(g,258,44,'ONE STORAGE NODE',{size:10.5,weight:800,fill:'var(--disk)'});
+    ST.forEach(([n,t],i)=>{ const col=i<2?0:1, row=i<2?i:i-2; const x=col===0?262:530, y=col===0?70+row*90:62+row*48; const w=col===0?230:250, h=col===0?66:38;
+      const s=nodeBox(g,x,y,w,h,n+' · '+t,'disk'); s.setAttribute('opacity',.35); v.S.push(s); });
+    label(g,377,262,'FOREGROUND',{anchor:'middle',size:10.5,weight:800,fill:'var(--muted)'}); label(g,377,280,'on the commit path',{anchor:'middle',size:10.5,fill:'var(--muted)'});
+    label(g,655,355,'BACKGROUND',{anchor:'middle',size:10.5,weight:800,fill:'var(--muted)'});
+    v.peer=nodeBox(g,830,150,150,60,'peer node','disk','same segment'); v.s3=nodeBox(g,830,280,150,60,'Amazon S3','disk','backups');
+    v.fx=S('g',{},svg); }
+  const on=(i,col='disk')=>{ v.S[i].setAttribute('opacity',1); setCol(v.S[i],col,2.6); };
+  const steps=[
+    {cap:'Each storage node holds segments and receives redo records from the database instance. Its work has eight parts. Only the first two are on the <b>commit path</b>: put the record in an incoming queue, write it to the node’s <b>hot log</b> on local SSD, and acknowledge. Everything else happens in the background, so it never adds to commit latency.',
+     run:async c=>{ build(); formula(''); await reveal(c,v.g); await chipFly(c,v.fx,'redo LSN 42',[[v.db.cx,v.db.cy+30],[v.S[0].cx,v.S[0].cy]],'var(--net)',700); on(0,'net'); await c.wait(300);
+       await chipFly(c,v.fx,'LSN 42',[[v.S[0].cx,v.S[0].cy],[v.S[1].cx,v.S[1].cy]],'var(--net)',500); on(1,'ok'); await chipFly(c,v.fx,'ack 42',[[v.S[1].x,v.S[1].cy],[v.db.cx,v.db.cy+30]],'var(--ok)',700); }},
+    {cap:'Records can arrive out of order or go missing, because the instance sends them asynchronously. In the background the node <b>sorts</b> records by LSN, finds <b>gaps</b>, and fills them by <b>gossiping</b> with the other nodes that hold copies of the same segment. Every copy eventually has the complete log.',
+     run:async c=>{ on(2); await c.wait(300); on(3); await chipFly(c,v.fx,'missing LSN 41?',[[v.S[3].x+v.S[3].w,v.S[3].cy],[v.peer.x,v.peer.cy]],'var(--warn)',700); await chipFly(c,v.fx,'LSN 41',[[v.peer.x,v.peer.cy],[v.S[3].x+v.S[3].w,v.S[3].cy]],'var(--net)',700); }},
+    {cap:'Then the node <b>coalesces</b>: it applies each page’s chain of redo records to produce a new version of the page. This is the work a classic database does when it writes pages back from its buffer pool, moved into storage and spread across thousands of nodes. If the database asks for a page whose records are not yet applied, the node applies them on demand before answering.',
+     run:async c=>{ on(4,'data'); v.S[4].t.textContent='5 · 3 redo records → page v8'; await c.wait(300); }},
+    {cap:'Finally the node copies log and pages to <b>Amazon S3</b> continuously, which gives backups and point-in-time restore without the database doing anything; it <b>garbage-collects</b> page versions nobody can read any more; and it <b>scrubs</b> pages against checksums to catch silent corruption. In the paper’s words, the log is the database: pages are only a cache of the log applied.',
+     run:async c=>{ on(5); await chipFly(c,v.fx,'log + pages',[[v.S[5].x+v.S[5].w,v.S[5].cy],[v.s3.x,v.s3.cy]],'var(--disk)',800); on(6); await c.wait(250); on(7); await c.wait(250);
+       formula(String.raw`\text{page}_{t} = \text{apply}\big(\text{page}_{t_0},\ \text{redo records with } t_0 < \text{LSN} \le t\big) \qquad \text{commit latency} = \text{steps 1 and 2 only}`); }},
+  ];
+  return Stepper('lg',steps,()=>{ build(); formula(''); }); })();
+
+demos.cm=(()=>{ const svg=$('#cm-svg'); let v={}; const formula=fmla('cm-f');
+  const X=l=>40+(l-1)*92, W=78;
+  const CPL=[2,4,5,7,9,10];
+  function build(){ svg.innerHTML=''; v={R:{}}; const g=S('g',{},svg); v.g=g; label(g,40,40,'LOG RECORDS (LSN), ACKNOWLEDGEMENTS OUT OF 6',{size:10.5,weight:800,fill:'var(--muted)'}); v.rec=S('g',{},svg); v.mk=S('g',{},svg); v.fx=S('g',{},svg); }
+  function rec(l){ const g=S('g',{},v.rec); g.r=box(g,X(l),110,W,64,{rx:8,fill:'var(--net-soft)',stroke:'var(--net)',sw:1.5}); label(g,X(l)+W/2,134,'LSN '+l,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); g.a=label(g,X(l)+W/2,158,'0 / 6',{anchor:'middle',size:12,fill:'var(--muted)'});
+    if(CPL.includes(l)){ g.c=S('g',{},g); line(g.c,X(l)+W,96,X(l)+W,188,{col:'var(--ink)',w:2}); label(g.c,X(l)+W,92,'CPL',{anchor:'middle',size:9.5,weight:800,fill:'var(--ink)'}); g.c.setAttribute('opacity',0); }
+    v.R[l]=g; return g; }
+  function acks(l,n){ const g=v.R[l]; g.a.textContent=n+' / 6'; if(n>=4){ g.r.setAttribute('fill','var(--ok-soft)'); g.r.setAttribute('stroke','var(--ok)'); g.a.setAttribute('fill','var(--ok)'); } }
+  function marker(name,l,y,col){ let m=v[name]; if(!m){ m=v[name]=S('g',{},v.mk); line(m,0,96,0,y-16,{col:`var(--${col})`,w:3}); m.t=label(m,0,y,'',{anchor:'middle',size:12.5,weight:800,fill:`var(--${col})`}); }
+    const x=X(l)+W+(name==='VDL'?9:5); m.setAttribute('transform',`translate(${x},0)`); m.t.textContent=name+' = '+l; return m; }
+  const AK={1:6,2:5,3:4,4:5,5:4,6:3,7:4,8:5,9:2,10:1};
+  const steps=[
+    {cap:'There is a single writer, so it alone hands out <b>log sequence numbers</b>. It sends records to the six storage nodes <b>asynchronously</b>, without waiting for each one; acknowledgements come back in any order. The writer also bounds how far it may run ahead of what is durable (the LSN allocation limit), so storage is never flooded.',
+     run:async c=>{ build(); formula(''); for(let l=1;l<=10;l++){ await reveal(c,rec(l),120); } }},
+    {cap:'A record is durable once <b>4 of 6</b> copies acknowledge it. The writer tracks the <b>volume complete LSN (VCL)</b>: the highest LSN below which <i>every</i> record is durable. Record 7 is durable, but record 6 has only 3 acknowledgements, so VCL stops at 5. No vote is needed: counting acknowledgements is enough, because only one writer creates records.',
+     run:async c=>{ for(let l=1;l<=10;l++){ acks(l,AK[l]); await c.wait(120); } const m=marker('VCL',5,230,'ok'); await reveal(c,m);
+       formula(String.raw`\text{VCL} = \max\{\, l : \text{every record} \le l \text{ has } \ge 4 \text{ of } 6 \text{ acks} \,\}`); }},
+    {cap:'Some changes must be applied together, such as a B-tree split touching several pages; the engine groups them in a <b>mini-transaction</b> whose last record is a <b>consistency point (CPL)</b>. The <b>volume durable LSN (VDL)</b> is the highest CPL at or below VCL, here 5. A transaction whose commit record is at LSN 4 is now acknowledged to its client. The worker thread never waited: commits sit in a queue and are released as VDL advances.',
+     run:async c=>{ for(const l of CPL) await reveal(c,v.R[l].c,150); const m=marker('VDL',5,250,'cpu'); await reveal(c,m);
+       const g=S('g',{},v.fx); box(g,X(4)-10,270,260,30,{rx:6,fill:'var(--ok-soft)',stroke:'var(--ok)',sw:1.3}); label(g,X(4)+120,290,'commit at LSN 4: acknowledged',{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); await reveal(c,g);
+       formula(String.raw`\text{VDL} = \max\{\, \text{CPL} \le \text{VCL} \,\} \qquad \text{commit}(T) \text{ acknowledged} \iff \text{VDL} \ge \text{LSN}(\text{commit record of } T)`); }},
+    {cap:'Record 6 gets its fourth acknowledgement. VCL jumps to 8 (records up to 8 are durable; 9 is not), and VDL moves to the highest consistency point at or below it, 7. Every commit up to LSN 7 is released at once.',
+     run:async c=>{ acks(6,4); await c.wait(300); marker('VCL',8,230,'ok'); await c.wait(300); marker('VDL',7,250,'cpu'); }},
+    {cap:'Now the writer crashes. The new instance contacts a <b>read quorum</b> of each protection group, recomputes VDL (7), and <b>truncates</b> every record above it: 8, 9 and 10 never happened, and no client was ever told they committed. The database opens immediately. There is no ARIES redo pass, because storage applies redo when pages are read; undo of transactions that were in flight runs in the background while the database is already serving.',
+     run:async c=>{ const g=S('g',{},v.fx); label(g,500,340,'crash: truncate above VDL = 7, open at once, undo in the background',{anchor:'middle',size:13.5,weight:800,fill:'var(--bad)'}); await reveal(c,g);
+       for(const l of [8,9,10]){ v.R[l].setAttribute('opacity',.25); await c.wait(150); }
+       formula(String.raw`\text{recovery: VDL} \leftarrow \text{from read quorums},\ \ \text{truncate}(\text{LSN} > \text{VDL}),\ \ \text{open};\ \ \text{redo on demand, undo in background}`); }},
+  ];
+  return Stepper('cm',steps,()=>{ build(); formula(''); }); })();
+
+demos.rp=(()=>{ const svg=$('#rp-svg'); let v={}; const formula=fmla('rp-f');
+  function build(){ svg.innerHTML=''; v={}; const g=S('g',{},svg); v.g=g;
+    v.w=nodeBox(g,30,150,170,70,'writer','cpu','primary instance');
+    box(g,300,60,360,280,{rx:14,fill:'var(--sunk)',stroke:'var(--disk)',sw:1.5}); label(g,318,84,'SHARED STORAGE VOLUME (6 COPIES)',{size:10.5,weight:800,fill:'var(--disk)'});
+    v.N=[]; for(let i=0;i<6;i++){ v.N.push(nodeBox(g,320+(i%3)*112,110+Math.floor(i/3)*110,100,80,'copy '+(i+1),'disk')); }
+    v.r1=nodeBox(g,780,70,190,70,'replica 1','net','cache: P1, P2'); v.r2=nodeBox(g,780,230,190,70,'replica 2','net','cache: P3');
+    v.fx=S('g',{},svg); v.msg=S('g',{},svg); }
+  function msg(t,col){ v.msg.innerHTML=''; const g=S('g',{},v.msg); label(g,500,375,t,{anchor:'middle',size:13.5,weight:800,fill:`var(--${col})`}); return g; }
+  const steps=[
+    {cap:'Up to <b>15 read replicas</b> attach to the same storage volume. Since the data is already shared, a replica needs no copy of its own: the writer streams the same redo records to the replicas that it sends to storage. Adding a replica takes minutes, not the hours of copying a classic replica needs.',
+     run:async c=>{ build(); formula(''); await reveal(c,v.g);
+       await Promise.all([chipFly(c,v.fx,'redo P2',[[v.w.cx+85,v.w.cy],[v.N[1].cx,v.N[1].cy]],'var(--net)',700),chipFly(c,v.fx,'redo P2',[[v.w.cx,v.w.y],[v.w.cx,40],[v.r1.cx,40],[v.r1.cx,v.r1.y]],'var(--net)',1100),chipFly(c,v.fx,'redo P2',[[v.w.cx,v.w.y+v.w.h],[v.w.cx,370],[v.r2.cx,370],[v.r2.cx,v.r2.y+v.r2.h]],'var(--net)',1100)]); }},
+    {cap:'A replica applies a record <b>only if the page is in its buffer cache</b>; otherwise it drops the record, because storage has it and will build the page if the replica ever reads it. Replica 1 caches P2 and applies; replica 2 does not and discards. Replicas apply whole mini-transactions and only up to the writer’s VDL, so they always see a consistent state, usually a few milliseconds behind.',
+     run:async c=>{ setCol(v.r1,'ok',2.6); v.r1.s.textContent='P2 updated in cache'; await c.wait(300); v.r2.s.textContent='P2 not cached: drop'; v.r2.r.setAttribute('stroke-dasharray','6 4'); await reveal(c,msg('apply if cached, ≤ VDL, whole mini-transactions','ok'));
+       formula(String.raw`\text{replica applies record } r \iff \text{page}(r) \in \text{cache} \ \wedge\ \text{LSN}(r) \le \text{VDL}_{\text{writer}}`); }},
+    {cap:'Reads do <b>not</b> use a read quorum in normal operation. The writer knows which copies have acknowledged which records, so for a page as of a given LSN it sends one read to a copy that is known to be complete, picking a fast one. Quorum reads are needed only during recovery, when that knowledge was lost.',
+     run:async c=>{ setCol(v.N[4],'ok',2.6); await chipFly(c,v.fx,'read P7 @ LSN 90',[[v.w.cx+85,v.w.cy],[v.N[4].cx,v.N[4].cy]],'var(--cpu)',800); await chipFly(c,v.fx,'P7',[[v.N[4].cx,v.N[4].cy],[v.w.cx+85,v.w.cy]],'var(--data)',700); await reveal(c,msg('one read to one up-to-date copy, no quorum','cpu')); }},
+    {cap:'If the writer fails, a replica is <b>promoted</b>. Nothing has to be copied, because the storage is shared and already durable: the new writer runs recovery (recompute VDL, truncate, open) and clients reconnect, typically within tens of seconds. This is the move to remember: when storage is shared and log-aware, failover and new replicas are cheap.',
+     run:async c=>{ setCol(v.w,'bad',2.6); v.w.s.textContent='failed'; await c.wait(400); setCol(v.r1,'cpu',2.8); v.r1.t.textContent='new writer'; v.r1.s.textContent='promoted replica'; await reveal(c,msg('failover: promote a replica, no data copied','ok')); }},
+  ];
+  return Stepper('rp',steps,()=>{ build(); formula(''); }); })();
+
+
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
