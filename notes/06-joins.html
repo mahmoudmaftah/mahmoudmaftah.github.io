@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>06 · Joins: from theory to engines</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide" data-title="06 · Joins: from theory to engines">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 06</b> · joins, from theory to engines · week 9</div>
+  <h1>Joins: from theory<br>to engines</h1>
+  <p class="lede">Atlas 04 joined orders to customers: many-to-one, harmless. Graphs, social networks and knowledge bases are full of <b>many-to-many</b> joins, where one value matches thousands on each side and intermediate results explode. This atlas follows the theory that explains the explosion: the <b>AGM bound</b> and the <b>worst-case optimal</b> join algorithms that respect it. Then it turns to how engines use that theory, by mixing join types in one plan and by keeping results <b>factorized</b> instead of flat. It ends with FFX, the lab's engine, which runs factorized results through a vectorized pipeline and into LLM prompts.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · The problem</h3><p>Blow-up of many-to-many joins; the AGM bound on the largest possible output.</p></div>
+    <div class="card"><h3>2 · Worst-case optimal</h3><p>Generic join and leapfrog triejoin: one variable at a time, by intersecting sorted lists. Mixing them with binary joins in one plan.</p></div>
+    <div class="card"><h3>3 · Factorization</h3><p>f-trees and unions of products; FFX's packed factorized vectors and factorized prompts.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--data)"></i>values and tuples</span>
+    <span><i style="background:var(--cpu)"></i>operators, cursors</span>
+    <span><i style="background:var(--disk)"></i>relations</span>
+    <span><i style="background:var(--llm)"></i>bounds, prompts</span>
+    <span><i style="background:var(--ok)"></i>output, matches</span>
+    <span><i style="background:var(--bad)"></i>wasted intermediates</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Atserias, Grohe and Marx, <i>Size Bounds and Query Plans for Relational Joins</i> (FOCS 2008); Ngo, Ré and Rudra, <i>Skew Strikes Back</i> (SIGMOD Record 2013); Veldhuizen, <i>Leapfrog Triejoin</i> (ICDT 2014); <i>Optimizing Subgraph Queries by Combining Binary and Worst-Case Optimal Joins</i> (VLDB 2019); Olteanu and Schleich, <i>Factorized Databases</i> (SIGMOD Record 2016); <i>Factorized and Vectorized Execution: Optimizing Analytical and Semantic Queries over Relations</i> (FFX, SIGMOD 2026). Builds on 03 (sorted data), 04 (hash joins, vectors) and 05 (join ordering).</p>
+</div>
+</section>
+
+<section class="slide" data-title="1 · Many-to-many joins and blow-up" data-demo="bu">
+<div class="in">
+  <div class="eyebrow"><b>06 · 1 The problem</b> · row counts exploding</div>
+  <h2>Each hub multiplies its in-edges by its out-edges, and the intermediate dwarfs the answer</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:280px"><label>skew: largest hub degree <output id="bu-sv"></output></label><input type="range" id="bu-s" min="0" max="100" value="60"></div>
+    <div class="ctl" style="max-width:240px"><label>path length k <output id="bu-kv">3</output></label><input type="range" id="bu-k" min="1" max="4" value="3"></div>
+  </div>
+  <div class="panel">
+    <svg id="bu-svg" viewBox="0 0 1000 320" role="img" aria-label="Row counts after each self-join of an edge table, on a log scale, against the number of distinct answer pairs"></svg>
+    <div class="formula" id="bu-f"></div>
+    <p class="cap" id="bu-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Many-to-many</b> join: each value v gives <span data-tex='d_{\text{in}}(v)\cdot d_{\text{out}}(v)'></span> rows.</li><li><b>Skew</b> (hubs) makes counts multiply at every join.</li><li>Binary plans <b>materialize intermediates</b> far larger than the <b>answer</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="2 · The AGM bound" data-demo="ag">
+<div class="in">
+  <div class="eyebrow"><b>06 · 1 The problem</b> · fractional edge cover on the query graph</div>
+  <h2>The largest possible output follows from the input sizes and a fractional edge cover</h2>
+  <div class="panel">
+    <svg id="ag-svg" viewBox="0 0 1000 390" role="img" aria-label="The triangle query as a hypergraph, integral and fractional edge covers, a worst-case instance and a binary plan's blow-up"></svg>
+    <div class="formula" id="ag-f" hidden></div>
+    <p class="cap" id="ag-cap"></p>
+    <div class="ctrls"><button class="btn" id="ag-prev">← Previous</button><button class="btn" id="ag-next">Next →</button><button class="btn" id="ag-auto">▶ Auto</button><button class="btn" id="ag-re">↺ Replay step</button><span class="cnt" id="ag-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Query <b>hypergraph</b>: variables = nodes, relations = edges.</li><li><b>Fractional edge cover</b>: weights so every variable sums to ≥ 1.</li><li><b>AGM bound</b>: <span data-tex='|Q| \le \prod_e |R_e|^{x_e}'></span>, and it is <b>tight</b>.</li><li>Triangle: <span data-tex='N^{3/2}'></span>; any <b>binary plan</b> can do <span data-tex='N^{2}'></span> work.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="3 · Worst-case optimal joins" data-demo="lf">
+<div class="in">
+  <div class="eyebrow"><b>06 · 2 Worst-case optimal</b> · sorted lists intersecting</div>
+  <h2>Bind one variable at a time, by intersecting sorted lists</h2>
+  <div class="panel">
+    <svg id="lf-svg" viewBox="0 0 1000 390" role="img" aria-label="A graph, its sorted adjacency lists, generic join finding triangles by intersection, and leapfrog cursors seeking through two lists"></svg>
+    <div class="formula" id="lf-f" hidden></div>
+    <p class="cap" id="lf-cap"></p>
+    <div class="ctrls"><button class="btn" id="lf-prev">← Previous</button><button class="btn" id="lf-next">Next →</button><button class="btn" id="lf-auto">▶ Auto</button><button class="btn" id="lf-re">↺ Replay step</button><span class="cnt" id="lf-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Generic join</b>: bind <b>one variable at a time</b>.</li><li>Triangle: c ∈ <b>N(a) ∩ N(b)</b>, intersecting <b>sorted lists</b>.</li><li><b>Leapfrog triejoin</b>: the smallest cursor <b>seeks</b> to the largest key; all equal → output.</li><li><b>Worst-case optimal</b>: time within the <b>AGM bound</b> (up to log).</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="4 · Mixing binary and WCO joins" data-demo="hy">
+<div class="in">
+  <div class="eyebrow"><b>06 · 2 Worst-case optimal</b> · plan with both kinds of operator</div>
+  <h2>The best plan often uses both: intersections for cycles, hash joins for the rest</h2>
+  <div class="panel">
+    <svg id="hy-svg" viewBox="0 0 1000 390" role="img" aria-label="A triangle-with-tail query and three plans: worst-case optimal only, binary only, and a hybrid, with intermediate sizes"></svg>
+    <div class="formula" id="hy-f" hidden></div>
+    <p class="cap" id="hy-cap"></p>
+    <div class="ctrls"><button class="btn" id="hy-prev">← Previous</button><button class="btn" id="hy-next">Next →</button><button class="btn" id="hy-auto">▶ Auto</button><button class="btn" id="hy-re">↺ Replay step</button><span class="cnt" id="hy-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Use <b>intersections</b> for the <b>cyclic</b> part, <b>hash joins</b> for the <b>acyclic</b> part.</li><li>Pure WCO repeats work per prefix; pure binary builds the <b>blow-up</b>.</li><li>Cost-based <b>DP</b> mixes both; <b>i-cost</b> = size of lists intersected.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="5 · Factorized representations" data-demo="fz">
+<div class="in">
+  <div class="eyebrow"><b>06 · 3 Factorization</b> · the morph</div>
+  <h2>Store a join result as a union of products, and compute on the products</h2>
+  <div class="panel">
+    <svg id="fz-svg" viewBox="0 0 1000 390" role="img" aria-label="Thirteen flat join tuples regrouping by their shared value and morphing into a factorized union of products with fifteen values"></svg>
+    <div class="formula" id="fz-f" hidden></div>
+    <p class="cap" id="fz-cap"></p>
+    <div class="ctrls"><button class="btn" id="fz-prev">← Previous</button><button class="btn" id="fz-next">Next →</button><button class="btn" id="fz-auto">▶ Auto</button><button class="btn" id="fz-re">↺ Replay step</button><span class="cnt" id="fz-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>f-representation</b>: a <b>union of products</b>.</li><li>Example: <b>15 values</b> instead of 39 flat.</li><li>The <b>f-tree</b> sets the nesting; a bad one (chain) costs more (22).</li><li><b>COUNT</b> = sum over unions, product over products; no flattening.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="6 · FFX: factorized and vectorized" data-demo="fx">
+<div class="in">
+  <div class="eyebrow"><b>06 · 3 Factorization</b> · vectors carrying a tree</div>
+  <h2>FFX packs a factorized result into vectors, so it can stream through a pipeline</h2>
+  <div class="panel">
+    <svg id="fx-svg" viewBox="0 0 1000 390" role="img" aria-label="Packed factorized vectors with offsets and selection bits, a filter cascading up the tree, and a factorized prompt versus a flat one"></svg>
+    <div class="formula" id="fx-f" hidden></div>
+    <p class="cap" id="fx-cap"></p>
+    <div class="ctrls"><button class="btn" id="fx-prev">← Previous</button><button class="btn" id="fx-next">Next →</button><button class="btn" id="fx-auto">▶ Auto</button><button class="btn" id="fx-re">↺ Replay step</button><span class="cnt" id="fx-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Earlier factorized engines <b>materialize</b> whole outputs → no <b>pipelining</b>.</li><li>FFX: <b>packed factorized vectors</b>: values + <b>offsets</b> (child slices) + <b>selection bits</b>.</li><li><b>Filter</b> clears bits; <b>cascade update</b> invalidates parents with empty slices.</li><li><b>Factorized prompt</b>: shared values once → far fewer <b>tokens</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="From theory to engines">
+<div class="in">
+  <div class="eyebrow"><b>06 · summary</b> · the thread through this atlas</div>
+  <h2>From theory to engines</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Blow-up</h3><p>A many-to-many join through a value of in-degree d<sub>in</sub> and out-degree d<sub>out</sub> produces d<sub>in</sub>·d<sub>out</sub> rows. Skewed data makes intermediates far larger than answers.</p></div>
+    <div class="card"><h3>AGM bound</h3><p>|Q| ≤ ∏ |R<sub>e</sub>|<sup>x<sub>e</sub></sup> for any fractional edge cover x. Triangle: N<sup>3/2</sup>; any binary plan can hit N<sup>2</sup>.</p></div>
+    <div class="card"><h3>WCO joins</h3><p>Generic join and leapfrog triejoin bind one variable at a time by intersecting sorted lists; their running time matches the AGM bound (up to log factors).</p></div>
+    <div class="card"><h3>Hybrid plans</h3><p>Cost-based optimizers that mix intersections (for cyclic parts) with hash joins (for acyclic, shareable parts) beat either kind alone.</p></div>
+    <div class="card"><h3>Factorization</h3><p>Unions of products over an f-tree; the size depends on the f-tree; counts and many aggregates run on the products without flattening.</p></div>
+    <div class="card"><h3>FFX</h3><p>Packed factorized vectors: pipelined, vectorized, any f-tree. Factorized prompts give LLM operators the same compression.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>06 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Why can R(a,b) ⋈ R(b,c) be much larger than both inputs?</summary><p>Every value b contributes in-degree × out-degree rows. One hub with 1,000 in-edges and 1,000 out-edges alone produces a million rows from 2,000 input rows.</p></details>
+    <details><summary>State the AGM bound.</summary><p>For any fractional edge cover x of the query hypergraph (each variable's incident weights sum to at least 1), |Q| ≤ ∏ₑ |Rₑ|^{xₑ}. The best bound minimizes over covers (a linear program), and it is tight: some instance reaches it.</p></details>
+    <details><summary>What is the AGM bound of the triangle query with three relations of size N, and why do binary plans fall short of it?</summary><p>N^{3/2}, with weights ½ on each edge. Any binary plan first joins two relations, which on a skewed instance has N² rows even if the final output is tiny.</p></details>
+    <details><summary>How does generic join find triangles?</summary><p>Fix a variable order (a, b, c). For each a, for each b in N(a), the valid c are exactly N(a) ∩ N(b). Intersecting sorted lists does this without materializing pairs that can't close a triangle.</p></details>
+    <details><summary>What does "leapfrog" refer to in leapfrog triejoin?</summary><p>Cursors on k sorted lists take turns: the one at the smallest key seeks (by galloping or binary search) to the largest key seen; when all agree, that key is in the intersection.</p></details>
+    <details><summary>Why combine binary and WCO joins in one plan?</summary><p>Intersections are best for cyclic parts like triangles. For acyclic parts, a hash join can compute a sub-result once and reuse it, where pure one-variable-at-a-time extension would repeat the work for every prefix.</p></details>
+    <details><summary>For the example R(a1,a2) ⋈ R(a2,a3), how many values does the flat result take, and how many the factorized one?</summary><p>13 tuples × 3 = 39 values flat; grouped by a2 as a union of products a2 × {a1…} × {a3…}, 15 values. Over a chain f-tree it would take 22: the f-tree matters.</p></details>
+    <details><summary>How do you count the tuples of a factorized result without flattening it?</summary><p>Sum over each union and multiply over each product: Σ_{a2} |a1-list| · |a3-list| = 9 + 2 + 2 = 13.</p></details>
+    <details><summary>What problem of earlier factorized engines does FFX address?</summary><p>They materialized each operator's whole factorized output, losing pipelining and cache locality. FFX packs factorized intermediates into fixed-size vectors (values plus offsets and selection bits), so it stays pipelined and vectorized for any f-tree.</p></details>
+    <details><summary>Why is a factorized prompt shorter than a flat one?</summary><p>Shared values are written once with their nested lists, and the model is told to treat them as a Cartesian product, instead of repeating the shared prefix in every flat row.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+const fadeIn=(c,el,d=280)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+function opNode(p,cx,y,w,h,t,s,col){ const g=S('g',{},p); const r=box(g,cx-w/2,y,w,h,{rx:8,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.6});
+  label(g,cx,y+(s?h/2-2:h/2+5),t,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); if(s) label(g,cx,y+h/2+13,s,{anchor:'middle',size:10,fill:'var(--muted)'});
+  return {g,r,cx,y,w,h,col}; }
+const sup=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]).join('');
+const pow10=e=>'10'+sup(e);
+const cellAt=(p,x,y,t,o={})=>{ const g=S('g',{},p); g.bx=box(g,x,y,o.w||34,o.h||28,{rx:4,fill:o.fill||'var(--data-soft)',stroke:o.stroke||'var(--data)',sw:o.sw||1.1}); g.t=label(g,x+(o.w||34)/2,y+(o.h||28)/2+5,String(t),{anchor:'middle',size:o.size||12,weight:800,fill:'var(--ink)'}); return g; };
+
+/* ======================================================================
+   1 · BLOW-UP
+   ====================================================================== */
+demos.bu=(()=>{ const svg=$('#bu-svg'), sI=$('#bu-s'), kI=$('#bu-k'), fEl=$('#bu-f'), cap=$('#bu-cap');
+  const n=400, M=2000; let cache={};
+  function graph(s){ if(cache[s]) return cache[s]; const al=.15+1.25*s; const w=[...Array(n)].map((_,v)=>(v+1)**-al); const tot=w.reduce((a,b)=>a+b,0); const cdf=[]; let acc=0; w.forEach(x=>{ acc+=x/tot; cdf.push(acc); });
+    const pick=u=>{ let lo=0,hi=n-1; while(lo<hi){ const m=(lo+hi)>>1; if(cdf[m]<u) lo=m+1; else hi=m; } return lo; };
+    const r=rng(9), E=new Set(), adj=[...Array(n)].map(()=>[]); let tries=0; while(E.size<M&&tries<20*M){ tries++; const a=pick(r()), b=(pick(r())+Math.floor(r()*7)*0)%n; const p=Math.floor(r()*n); const bb=(b+p*(r()<.0?1:0))%n; if(a===bb) continue; const key=a*n+bb; if(E.has(key)) continue; E.add(key); adj[a].push(bb); }
+    const indeg=Array(n).fill(0), outdeg=adj.map(l=>l.length); adj.forEach(l=>l.forEach(b=>indeg[b]++)); let hub=0, hv=0; for(let v=0;v<n;v++){ const x=indeg[v]*outdeg[v]; if(x>hv){ hv=x; hub=v; } }
+    return cache[s]={adj,m:E.size,hubIn:indeg[hub],hubOut:outdeg[hub],maxDeg:Math.max(...indeg.map((d,v)=>d+outdeg[v]))}; }
+  function walks(G,K){ let f=Array(n).fill(1); const out=[]; for(let t=1;t<=K;t++){ const g=Array(n).fill(0); for(let u=0;u<n;u++){ let s=0; for(const w of G.adj[u]) s+=f[w]; g[u]=s; } f=g; out.push(f.reduce((a,b)=>a+b,0)); } return out; }
+  function distinct(G,K){ let tot=0; for(let s=0;s<n;s++){ let fr=new Set([s]); for(let t=0;t<K;t++){ const nx=new Set(); for(const u of fr) for(const w of G.adj[u]) nx.add(w); fr=nx; } tot+=fr.size; } return tot; }
+  const Y=x=>270-Math.log10(Math.max(1,x))/9*240;
+  function draw(){ const s=+sI.value/100, K=+kI.value; const G=graph(s); $('#bu-sv').textContent=G.maxDeg+' edges'; $('#bu-kv').textContent=K+' edge'+(K>1?'s':'');
+    const W=walks(G,K), D=distinct(G,K); svg.innerHTML=''; const g=S('g',{},svg); label(g,80,16,'rows (log scale) · edge table R with '+num(G.m)+' rows on 400 nodes',{size:10.5,weight:700,fill:'var(--ink)'});
+    for(let e=0;e<=9;e+=3){ line(g,80,Y(10**e),620,Y(10**e),{col:'var(--line)',w:1}); label(g,72,Y(10**e)+4,pow10(e),{anchor:'end',size:10}); }
+    const bars=[...W.map((x,i)=>[i?'R'+'⋈R'.repeat(i):'R',x,i?'bad':'disk']),['answer: distinct (start, end)',D,'ok']]; const bw=Math.min(90,520/bars.length-16);
+    bars.forEach(([t,x,col],i)=>{ const cx=90+(i+.5)*530/bars.length; box(g,cx-bw/2,Y(x),bw,270-Y(x),{rx:3,fill:`var(--${col})`,stroke:'none'}); label(g,cx,Y(x)-6,num(x),{anchor:'middle',size:10.5,weight:800,fill:'var(--ink)'}); label(g,cx,286,t.length>14?'answer':t,{anchor:'middle',size:10.5,weight:700}); });
+    const blow=W[K-1]/Math.max(1,D);
+    [['biggest hub','in '+G.hubIn+' × out '+G.hubOut+' = '+num(G.hubIn*G.hubOut)+' paths through it','var(--warn)'],['rows after '+(K-1)+' join'+(K>2?'s':''),num(W[K-1]),'var(--bad)'],['distinct answers',num(D),'var(--ok)'],['intermediate ÷ answer',blow.toFixed(blow<10?1:0)+'×',blow>10?'var(--bad)':'var(--ok)']]
+      .forEach(([a,b2,col],i)=>{ label(g,660,40+i*58,a,{size:11,weight:600}); label(g,660,64+i*58,b2,{size:i?18:12,weight:800,fill:col}); });
+    fEl.innerHTML=tx(String.raw`|R(a,b) \bowtie R(b,c)| = \sum_{v} d_{\text{in}}(v)\, d_{\text{out}}(v) \qquad \text{walks of length } k = \mathbf{1}^{\top} A^{k}\, \mathbf{1} = ${num(W[K-1])}`,true);
+    cap.innerHTML=`The query asks which nodes reach which in exactly ${K} hop${K>1?'s':''}: a self-join of the edge table R, ${K-1} time${K>2?'s':''}. Each join matches the end of a path with the start of an edge, so a node with in-degree d<sub>in</sub> and out-degree d<sub>out</sub> turns d<sub>in</sub> incoming paths into d<sub>in</sub>·d<sub>out</sub> longer ones. ${s<.2?'With little skew the degrees are similar and the growth is mild.':'With <b>skew</b>, a few hubs carry most edges and the counts multiply at every hop.'} The answer only needs ${num(D)} distinct pairs, yet a binary plan materializes ${num(W[K-1])} rows on the way: ${blow.toFixed(0)}× more. Drag the skew up and k to 4. The rest of this atlas is about not paying for that gap.`; }
+  [sI,kI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   2 · AGM BOUND
+   ====================================================================== */
+demos.ag=(()=>{ const svg=$('#ag-svg'); let v={}; const formula=fmla('ag-f');
+  const P={a:[170,60],b:[60,250],c:[280,250]}; const ED={R:['a','b'],S:['b','c'],T:['a','c']};
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg); v.E={}; v.W={};
+    for(const e in ED){ const [x,y]=ED[e]; const p=P[x], q=P[y]; v.E[e]=line(g,p[0],p[1],q[0],q[1],{col:'var(--disk)',w:4}); const mx=(p[0]+q[0])/2, my=(p[1]+q[1])/2; const off=e==='S'?[0,26]:e==='R'?[-30,-6]:[30,-6];
+      label(g,mx+off[0],my+off[1],e+'('+x+','+y+')',{anchor:'middle',size:12,weight:800,fill:'var(--disk)'}); v.W[e]=label(g,mx+off[0],my+off[1]+16,'',{anchor:'middle',size:12,weight:800,fill:'var(--llm)'}); }
+    v.V={}; for(const k in P){ S('circle',{cx:P[k][0],cy:P[k][1],r:22,fill:'var(--surface)',stroke:'var(--ink)','stroke-width':2},g); label(g,P[k][0],P[k][1]+6,k,{anchor:'middle',size:16,weight:800,fill:'var(--ink)'}); v.V[k]=label(g,P[k][0],P[k][1]+(k==='a'?-30:44),'',{anchor:'middle',size:11,weight:800,fill:'var(--ok)'}); }
+    label(g,40,330,'|R| = |S| = |T| = N',{size:13,weight:800,fill:'var(--ink)'}); label(g,40,352,'Q(a,b,c) = R(a,b) ⋈ S(b,c) ⋈ T(a,c)',{size:11.5,fill:'var(--muted)'});
+    v.Rt=S('g',{},svg); v.fx=S('g',{},svg); }
+  function weights(w){ for(const e in ED){ v.W[e].textContent='x = '+w[e]; v.E[e].setAttribute('stroke-width',w[e]==='0'?1.5:w[e]==='1'?7:4.5); v.E[e].setAttribute('stroke',w[e]==='0'?'var(--line)':'var(--llm)'); }
+    const num_=s=>s==='½'?.5:+s; for(const k in P){ let t=0; for(const e in ED) if(ED[e].includes(k)) t+=num_(w[e]); v.V[k].textContent='covered '+(t===1.5?'1½':t)+(t>=1?' ✓':' ✗'); } }
+  function right(){ v.Rt.innerHTML=''; return v.Rt; }
+  const steps=[
+    {cap:'Write a join as a <b>hypergraph</b>: one node per variable, one (hyper)edge per relation, joining the variables it mentions. The triangle query has three relations, each over two of the three variables a, b, c, each with N tuples. Question: how many output tuples can there be <b>at most</b>, over all databases with these sizes?',
+     run:async c=>{ build(); formula(''); const g=right(); label(g,400,60,'The question',{size:13,weight:800,fill:'var(--ink)'}); label(g,400,86,'Given only |R|, |S| and |T|, what is the largest',{size:12,fill:'var(--ink)'}); label(g,400,106,'possible |Q|, over every possible database?',{size:12,fill:'var(--ink)'}); }},
+    {cap:'An <b>edge cover</b> picks relations so that every variable appears in at least one. {R, S} covers a, b and c, so every output tuple is determined by one tuple of R and one of S: at most |R|·|S| = N² outputs. This is the bound a binary plan “believes”: join R with S, then check T.',
+     run:async c=>{ weights({R:'1',S:'1',T:'0'}); const g=right(); label(g,400,60,'Integral cover {R, S}',{size:13,weight:800,fill:'var(--ink)'}); label(g,400,90,'|Q| ≤ |R| · |S| = N²',{size:16,weight:800,fill:'var(--llm)'}); label(g,400,120,'N = 1,000,000  →  10¹² tuples',{size:12,fill:'var(--muted)'}); formula(String.raw`|Q| \le |R|^{1}\,|S|^{1}\,|T|^{0} = N^{2}`); }},
+    {cap:'A <b>fractional edge cover</b> gives each relation a weight x ≥ 0 so that, at every variable, the weights of its relations sum to at least 1. Weights ½, ½, ½ work: each variable lies in two relations. Atserias, Grohe and Marx (2008) proved |Q| ≤ ∏ |R<sub>e</sub>|<sup>x<sub>e</sub></sup> for <b>every</b> fractional cover, so the triangle has at most N<sup>3/2</sup> outputs, a thousand times fewer than N² when N is a million.',
+     run:async c=>{ weights({R:'½',S:'½',T:'½'}); const g=right(); label(g,400,60,'Fractional cover ½, ½, ½',{size:13,weight:800,fill:'var(--ink)'}); label(g,400,90,'|Q| ≤ √N · √N · √N = N³ᐟ²',{size:16,weight:800,fill:'var(--llm)'}); label(g,400,120,'N = 1,000,000  →  10⁹ tuples, not 10¹²',{size:12,fill:'var(--muted)'});
+       formula(String.raw`|Q| \;\le\; \min_{x}\ \prod_{e} |R_e|^{x_e} \quad \text{s.t.} \quad \sum_{e \ni v} x_e \ge 1 \ \ \forall v,\ \ x_e \ge 0 \qquad \text{(the AGM bound)}`); }},
+    {cap:'The bound is <b>tight</b>: some database reaches it. Take √N values for each variable and let every relation contain all pairs: R = A×B, S = B×C, T = A×C, each with (√N)² = N tuples. Every combination is a triangle, so |Q| = (√N)³ = N<sup>3/2</sup>. Here √N = 3: 9 tuples per relation and 27 triangles.',
+     run:async c=>{ const g=right(); label(g,400,40,'A worst case: √N = 3, N = 9',{size:13,weight:800,fill:'var(--ink)'}); const col={A:440,B:620,C:800}; const pts={};
+       for(const k in col) for(let i=0;i<3;i++){ pts[k+i]=[col[k],90+i*70]; }
+       const L=S('g',{},g); for(let i=0;i<3;i++) for(let j=0;j<3;j++){ line(L,col.A,90+i*70,col.B,90+j*70,{col:'var(--disk)',w:1.1}); line(L,col.B,90+i*70,col.C,90+j*70,{col:'var(--disk)',w:1.1}); path(L,`M${col.A} ${90+i*70} Q 620 ${330+i*8} ${col.C} ${90+j*70}`,{col:'var(--line)',w:1}); }
+       await fadeIn(c,L,400); for(const k in pts){ S('circle',{cx:pts[k][0],cy:pts[k][1],r:15,fill:'var(--data-soft)',stroke:'var(--data)','stroke-width':1.4},g); label(g,pts[k][0],pts[k][1]+5,k[0].toLowerCase()+(+k[1]+1),{anchor:'middle',size:11,weight:800,fill:'var(--ink)'}); }
+       label(g,col.A,300,'A',{anchor:'middle',size:12,weight:800}); label(g,col.B,300,'B',{anchor:'middle',size:12,weight:800}); label(g,col.C,300,'C',{anchor:'middle',size:12,weight:800});
+       label(g,880,170,'27 triangles',{size:15,weight:800,fill:'var(--ok)'}); label(g,880,190,'= 9³ᐟ²',{size:12,fill:'var(--ok)'}); }},
+    {cap:'Binary plans can’t match that bound. Put a hub b₀ in the middle: R links every a to b₀, and S links b₀ to every c. Then R ⋈ S has N² rows, while T only closes N of them into triangles. Symmetric instances defeat the plans that start with S ⋈ T or R ⋈ T, and their union defeats all three at once: on that database <b>every</b> binary plan does about N² work for an output of order N. This is the gap that worst-case optimal joins close.',
+     run:async c=>{ const g=right(); label(g,400,40,'A bad database for the plan (R ⋈ S) ⋈ T',{size:13,weight:800,fill:'var(--ink)'}); const L=S('g',{},g);
+       for(let i=0;i<6;i++){ line(L,450,80+i*44,620,190,{col:'var(--bad)',w:1.2}); line(L,620,190,790,80+i*44,{col:'var(--bad)',w:1.2}); }
+       for(let i=0;i<6;i++){ S('circle',{cx:450,cy:80+i*44,r:12,fill:'var(--data-soft)',stroke:'var(--data)'},L); S('circle',{cx:790,cy:80+i*44,r:12,fill:'var(--data-soft)',stroke:'var(--data)'},L); }
+       S('circle',{cx:620,cy:190,r:20,fill:'var(--bad-soft)',stroke:'var(--bad)','stroke-width':2},L); label(L,620,195,'b₀',{anchor:'middle',size:13,weight:800,fill:'var(--ink)'}); await fadeIn(c,L,400);
+       label(g,830,150,'R ⋈ S: N² rows',{size:13,weight:800,fill:'var(--bad)'}); label(g,830,172,'answer: N',{size:13,weight:800,fill:'var(--ok)'}); label(g,830,198,'(T holds one c per a)',{size:10.5,fill:'var(--muted)'});
+       formula(String.raw`\text{binary plans: } \Theta(N^{2}) \text{ on some database} \qquad \text{AGM: } |Q| \le N^{3/2} \qquad \text{WCO joins run in } \tilde O(N^{3/2})`); }},
+  ];
+  return Stepper('ag',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   3 · GENERIC JOIN AND LEAPFROG
+   ====================================================================== */
+demos.lf=(()=>{ const svg=$('#lf-svg'); let v={}; const formula=fmla('lf-f');
+  const NP={1:[70,60],2:[200,60],3:[70,170],4:[200,170],5:[250,270],6:[140,290],7:[40,330]};
+  const EE=[[1,2],[1,3],[1,4],[2,3],[2,4],[3,4],[4,5],[4,6],[5,6],[6,7]];
+  const NB={}; for(let i=1;i<=7;i++) NB[i]=EE.filter(e=>e[0]===i).map(e=>e[1]).sort((a,b)=>a-b);
+  function build(){ svg.innerHTML=''; v={out:0,edge:{},cell:{}}; const g=v.g=S('g',{},svg);
+    EE.forEach(([a,b])=>{ v.edge[a+'-'+b]=line(g,NP[a][0],NP[a][1],NP[b][0],NP[b][1],{col:'var(--line)',w:2}); });
+    for(const k in NP){ S('circle',{cx:NP[k][0],cy:NP[k][1],r:16,fill:'var(--disk-soft)',stroke:'var(--disk)','stroke-width':1.5},g); label(g,NP[k][0],NP[k][1]+5,k,{anchor:'middle',size:13,weight:800,fill:'var(--ink)'}); }
+    label(g,300,22,'SORTED LISTS N⁺(v): neighbours larger than v',{size:10.5,weight:800,fill:'var(--muted)'});
+    for(let i=1;i<=7;i++){ const y=34+(i-1)*44; v.rl=v.rl||{}; v.rl[i]=box(g,296,y-2,250,36,{rx:6,fill:'none',stroke:'none',sw:2}); label(g,306,y+20,'N⁺('+i+')',{size:12,weight:800,fill:'var(--ink)'}); v.cell[i]={}; NB[i].forEach((x,j)=>{ v.cell[i][x]=cellAt(g,360+j*40,y+2,x); }); if(!NB[i].length) label(g,360,y+20,'∅',{size:13,fill:'var(--muted)'}); }
+    label(g,600,22,'GENERIC JOIN · order a < b < c',{size:10.5,weight:800,fill:'var(--muted)'}); v.st=label(g,600,52,'',{size:13,weight:800,fill:'var(--cpu)'}); v.st2=label(g,600,76,'',{size:12.5,weight:700,fill:'var(--ink)'});
+    label(g,600,118,'TRIANGLES FOUND',{size:10.5,weight:800,fill:'var(--ok)'}); v.O=S('g',{},g); v.fx=S('g',{},svg); }
+  function reset(){ for(const i in v.cell) for(const x in v.cell[i]){ const cl=v.cell[i][x]; cl.bx.setAttribute('fill','var(--data-soft)'); cl.bx.setAttribute('stroke','var(--data)'); } for(const i in v.rl) v.rl[i].setAttribute('stroke','none'); }
+  async function pair(c,a,b,d){ reset(); v.rl[a].setAttribute('stroke','var(--cpu)'); v.rl[b].setAttribute('stroke','var(--cpu)'); v.cell[a][b].bx.setAttribute('fill','var(--cpu-soft)'); v.st.textContent=`a = ${a}, b = ${b}`;
+    const I=NB[a].filter(x=>NB[b].includes(x)); v.st2.textContent=`c ∈ N⁺(${a}) ∩ N⁺(${b}) = {${I.join(', ')}}`+(I.length?'':'  · nothing');
+    await c.wait(d); for(const x of I){ v.cell[a][x].bx.setAttribute('fill','var(--ok-soft)'); v.cell[b][x].bx.setAttribute('fill','var(--ok-soft)'); v.cell[a][x].bx.setAttribute('stroke','var(--ok)'); v.cell[b][x].bx.setAttribute('stroke','var(--ok)'); }
+    for(const x of I){ const t=S('g',{},v.O); const y=134+v.out*30; box(t,600,y,150,24,{rx:5,fill:'var(--ok-soft)',stroke:'var(--ok)',sw:1.2}); label(t,675,y+17,`(${a}, ${b}, ${x})`,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); v.out++; await fadeIn(c,t,200);
+      [[a,b],[a,x],[b,x]].forEach(([p,q])=>{ const e=v.edge[p+'-'+q]; if(e){ e.setAttribute('stroke','var(--ok)'); e.setAttribute('stroke-width',4); } }); }
+    await c.wait(d*.6); }
+  const steps=[
+    {cap:'Generic join (Ngo, Ré and Rudra) fixes an <b>order of variables</b> and binds them one at a time. Each relation is stored so that it can list, in sorted order, the values of the next variable given the ones already bound. For an edge table that is a sorted adjacency list: here N⁺(v), the neighbours larger than v, so each triangle is found once, as a &lt; b &lt; c.',
+     run:async c=>{ build(); formula(''); }},
+    {cap:'Bind a = 1. The candidates for b are N⁺(1) = {2, 3, 4}. For each b, the valid c must be adjacent to <b>both</b> a and b, which is exactly the <b>intersection</b> N⁺(1) ∩ N⁺(b). No pair (a, b) is ever written out on its own, and no candidate that can’t close a triangle is ever built.',
+     run:async c=>{ for(const b of NB[1]) await pair(c,1,b,900); }},
+    {cap:'The other values of a run the same way. The output is all five triangles, and the work is bounded by the sizes of the intersections, not by the number of 2-paths. Ngo, Ré and Rudra proved that this algorithm runs within the AGM bound for <b>any</b> join query, which no binary plan can promise.',
+     run:async c=>{ for(const [a,b] of [[2,3],[2,4],[3,4],[4,5],[4,6],[5,6]]) await pair(c,a,b,260); reset(); v.st.textContent='done: 5 triangles'; v.st2.textContent=''; }},
+    {cap:'<b>Leapfrog triejoin</b> (Veldhuizen, 2014) intersects k sorted lists with one cursor each. Repeatedly: the cursor at the smallest key <b>seeks</b> to the first key ≥ the largest current key, using galloping or binary search, so it jumps over runs that can’t match. When all cursors show the same key, that key is in the intersection; then any cursor advances. The cost depends on the smallest list, not the largest.',
+     run:async c=>{ svg.innerHTML=''; const g=S('g',{},svg); const fx=S('g',{},svg); const L=[[1,3,4,7,9,12,15,20],[2,4,6,9,11,15,18],[4,5,9,10,15,21]];
+       label(g,30,24,'LEAPFROG: three sorted lists, one cursor each',{size:10.5,weight:800,fill:'var(--muted)'}); const C=L.map((l,i)=>{ label(g,30,86+i*84,'list '+(i+1),{size:12,weight:800,fill:'var(--ink)'}); return l.map((x,j)=>cellAt(g,120+j*64,66+i*84,x,{w:50,h:32,size:13})); });
+       label(g,30,330,'output',{size:12,weight:800,fill:'var(--ok)'}); const O=S('g',{},g); let no=0;
+       const cur=L.map(()=>S('path',{d:'M-9 0 L9 0 L0 12 Z',fill:'var(--cpu)'},g)); const pos=[0,0,0]; const place=()=>pos.forEach((p,i)=>mv(cur[i],145+Math.min(p,L[i].length-1)*64,52+i*84)); place();
+       const note=label(g,640,330,'',{size:12.5,weight:800,fill:'var(--cpu)'});
+       while(pos.every((p,i)=>p<L[i].length)){ const keys=pos.map((p,i)=>L[i][p]); const mx=Math.max(...keys);
+         if(keys.every(k=>k===mx)){ pos.forEach((p,i)=>{ C[i][p].bx.setAttribute('fill','var(--ok-soft)'); C[i][p].bx.setAttribute('stroke','var(--ok)'); }); const t=cellAt(O,120+no*64,312,mx,{w:50,h:30,fill:'var(--ok-soft)',stroke:'var(--ok)',size:13}); no++; note.textContent='all three at '+mx+' → output'; await fadeIn(c,t,250); await c.wait(500); pos[0]++; }
+         else { const i=keys.indexOf(Math.min(...keys)); let p=pos[i]; const from=p; while(p<L[i].length&&L[i][p]<mx) p++; note.textContent=`list ${i+1}: seek(${mx}) skips ${p-from} key${p-from===1?'':'s'}`; for(let q=from;q<p;q++){ C[i][q].bx.setAttribute('fill','var(--sunk)'); } pos[i]=p; await c.tw(380,()=>{}); }
+         place(); await c.wait(380); }
+       note.textContent='a list is exhausted: done'; }},
+    {cap:'Worst-case optimal joins are now in real systems: LogicBlox, EmptyHeaded, graph databases such as Kùzu and GraphflowDB, and Umbra, which adds them to a relational engine and uses them only where they help. Binary hash joins remain faster for queries without many-to-many blow-up, since their inner loops are simpler. The next slide shows how to choose between them.',
+     run:async c=>{ formula(String.raw`T_{\text{generic join}} = O\big(\text{AGM}(Q)\big) \qquad T_{\text{leapfrog}} = O\big(\text{AGM}(Q)\cdot \log N\big) \qquad \text{one seek} = O\big(\log \tfrac{|L_{\max}|}{|L_{\min}|}\big) \text{ by galloping}`); }},
+  ];
+  return Stepper('lf',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   4 · MIXING BINARY AND WCO JOINS
+   ====================================================================== */
+demos.hy=(()=>{ const svg=$('#hy-svg'); let v={}; const formula=fmla('hy-f');
+  const QP={a:[70,60],b:[230,60],c:[150,170],d:[150,290]};
+  const PLANS={
+    W:{t:'Plan A · worst-case optimal only',ops:[['Scan E(a,b)','1 M rows','disk'],['Extend c: N(a) ∩ N(b)','2 M triangles','cpu'],['Extend d: scan N(c)','reads 400 M list entries','bad'],['Filter d.verified','4 M rows','cpu']],work:425,why:'Every triangle re-reads the whole neighbour list of its c (about 200 entries), only to keep 1% of them. The same lists are read again for every triangle that shares a c.'},
+    B:{t:'Plan B · binary joins only',ops:[['Scan E(a,b)','1 M rows','disk'],['⋈ E(b,c): all 2-paths','100 M rows','bad'],['⋈ E(a,c): close triangles','2 M rows','cpu'],['⋈ σverified E(c,d)','4 M rows','cpu']],work:207,why:'The first join builds every 2-path, most of which never close into a triangle: the blow-up from slide 1.'},
+    H:{t:'Plan C · hybrid',ops:[['Scan E(a,b)','1 M rows','disk'],['Extend c: N(a) ∩ N(b)','2 M triangles','cpu'],['⋈ hash table on σverified E(c,d)','built once: 10 K pairs','ok'],['output','4 M rows','ok']],work:27,why:'Intersections handle the cyclic part; the acyclic tail is filtered once into a small hash table, and each triangle just probes it.'}};
+  function build(){ svg.innerHTML=''; v={}; const g=S('g',{},svg);
+    [['a','b'],['b','c'],['a','c'],['c','d']].forEach(([x,y])=>line(g,QP[x][0],QP[x][1],QP[y][0],QP[y][1],{col:x==='c'&&y==='d'?'var(--warn)':'var(--disk)',w:3}));
+    for(const k in QP){ S('circle',{cx:QP[k][0],cy:QP[k][1],r:18,fill:'var(--surface)',stroke:'var(--ink)','stroke-width':1.8},g); label(g,QP[k][0],QP[k][1]+5,k,{anchor:'middle',size:14,weight:800,fill:'var(--ink)'}); }
+    label(g,175,295,'d.verified',{size:10.5,weight:700,fill:'var(--warn)'}); label(g,175,311,'(1% of nodes)',{size:10,fill:'var(--muted)'});
+    label(g,30,352,'triangle (a, b, c) + an edge c → d',{size:11,fill:'var(--muted)'}); label(g,30,370,'to a verified node',{size:11,fill:'var(--muted)'});
+    v.P=S('g',{},svg); v.fx=S('g',{},svg); }
+  async function plan(c,k){ v.P.innerHTML=''; const p=PLANS[k], g=v.P; label(g,340,22,p.t,{size:13,weight:800,fill:'var(--ink)'});
+    const N=p.ops.length; for(let i=0;i<N;i++){ const [t,cnt,col]=p.ops[i]; const y=300-i*76; const n=opNode(g,520,y,300,40,t,null,col); n.g.setAttribute('opacity',0); if(i) line(g,520,y+40,520,y+76,{col:'var(--line)',w:1.5});
+      const cl=label(g,690,y+25,cnt,{size:12,weight:800,fill:col==='bad'?'var(--bad)':col==='ok'?'var(--ok)':'var(--ink)'}); cl.setAttribute('opacity',0); await fadeIn(c,n.g,220); await fadeIn(c,cl,180); await c.wait(150); }
+    const lines=wrap(p.why,44); lines.forEach((t,i)=>label(g,690,84+i*18+(N>3?0:0),'',{})); }
+  function wrap(t,n){ const w=t.split(' '), out=['']; w.forEach(x=>{ if((out[out.length-1]+' '+x).length>n) out.push(x); else out[out.length-1]+=(out[out.length-1]?' ':'')+x; }); return out; }
+  function bars(sel){ const g=S('g',{},v.P); label(g,690,42,'TOTAL WORK (illustrative, M operations)',{size:10,weight:800,fill:'var(--muted)'});
+    [['A','W'],['B','B'],['C','H']].forEach(([n,k],i)=>{ const w=PLANS[k].work/425*200, y=54+i*30; box(g,690,y,Math.max(4,w),20,{rx:4,fill:k==='H'?'var(--ok)':k===sel?'var(--cpu)':'var(--line)',stroke:'none'}); label(g,696+Math.max(4,w),y+15,n+' · '+PLANS[k].work,{size:11,weight:800,fill:'var(--ink)'}); }); }
+  const steps=[
+    {cap:'A typical graph query has a <b>cyclic</b> part and an <b>acyclic</b> part. Here: find triangles (a, b, c), and for each, an edge from c to a <b>verified</b> node d, a rare label. Worst-case optimal joins are ideal for the triangle. Are they ideal for the whole query? The numbers on this slide are illustrative, for a graph with a million edges.',
+     run:async c=>{ build(); formula(''); }},
+    {cap:'Plan A extends one variable at a time for the whole query. The triangle part is efficient. But extending d means scanning N(c) <b>once per triangle</b>, and a popular c sits in thousands of triangles. Most of the 400 M entries read are thrown away by the filter.',
+     run:async c=>{ await plan(c,'W'); bars('W'); }},
+    {cap:'Plan B uses only binary hash joins. The tail is cheap here: filter E(c, d) once and hash it. But the triangle part first joins two copies of E into every 2-path, the many-to-many blow-up of slide 1, and keeps only the 2% that close a triangle.',
+     run:async c=>{ await plan(c,'B'); bars('B'); }},
+    {cap:'Plan C mixes them. A WCO sub-plan finds the triangles by intersection. The tail is filtered once into a tiny hash table, and the triangles probe it with a <b>binary hash join</b>. Each part is done by the operator that suits it, at a fraction of the work of either pure plan.',
+     run:async c=>{ await plan(c,'H'); bars('H'); }},
+    {cap:'“Optimizing Subgraph Queries by Combining Binary and Worst-Case Optimal Joins” (VLDB 2019) builds exactly this choice into a cost-based optimizer, in the GraphflowDB system. Dynamic programming over sub-queries (as in atlas 05) considers both <b>EXTEND/INTERSECT</b> operators and <b>hash joins</b>. Their cost is estimated by an <b>i-cost</b> metric: the total size of the adjacency lists the intersections will touch. The variable order of the WCO parts can also be chosen adaptively, per input tuple, at run time.',
+     run:async c=>{ formula(String.raw`\text{i-cost}(\text{EXTEND } v) = \sum_{\text{partial matches } t} \ \sum_{\text{lists } L \text{ intersected for } t} |L| \qquad \text{plan cost} = \text{i-cost} + \text{hash-join build and probe} + \text{intermediate sizes}`); }},
+  ];
+  return Stepper('hy',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   5 · FACTORIZED REPRESENTATIONS
+   ====================================================================== */
+demos.fz=(()=>{ const svg=$('#fz-svg'); let v={}; const formula=fmla('fz-f');
+  const R=[[0,2],[1,2],[3,2],[1,3],[1,4],[3,4],[2,5],[2,6],[2,7],[4,8]];
+  const A2=[2,3,4]; const IN={}, OUT={}; A2.forEach(b=>{ IN[b]=R.filter(e=>e[1]===b).map(e=>e[0]).sort((x,y)=>x-y); OUT[b]=R.filter(e=>e[0]===b).map(e=>e[1]).sort((x,y)=>x-y); });
+  const FLAT=[]; A2.forEach(b=>IN[b].forEach(a=>OUT[b].forEach(cc=>FLAT.push([a,b,cc]))));
+  const GC=['data','net','llm'], gi=b=>A2.indexOf(b);
+  const BY=[48,168,268];
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg);
+    label(g,30,24,'R · 10 rows',{size:10.5,weight:800,fill:'var(--disk)'}); R.forEach(([a,b],i)=>{ cellAt(g,30,34+i*30,a,{w:40,h:24,fill:'var(--disk-soft)',stroke:'var(--disk)'}); cellAt(g,72,34+i*30,b,{w:40,h:24,fill:'var(--disk-soft)',stroke:'var(--disk)'}); });
+    v.T=S('g',{},svg); v.F=S('g',{},svg); v.fx=S('g',{},svg); }
+  function flat(){ v.T.innerHTML=''; const g=v.T; label(g,170,24,'R(a1,a2) ⋈ R(a2,a3) · flat',{size:10.5,weight:800,fill:'var(--cpu)'}); ['a1','a2','a3'].forEach((t,j)=>label(g,190+j*52,44,t,{anchor:'middle',size:10.5,weight:800,fill:'var(--muted)'}));
+    v.cells=FLAT.map((r,i)=>r.map((x,j)=>cellAt(g,168+j*52,52+i*24,x,{w:46,h:21,size:11}))); v.cnt=label(g,170,376,'13 tuples × 3 = 39 values',{size:12,weight:800,fill:'var(--bad)'}); }
+  function tpos(b,col,x){ const k=gi(b); if(col==='a2') return [500,BY[k]]; const L=col==='a1'?IN[b]:OUT[b]; const j=L.indexOf(x); return col==='a1'?[600+j*46,BY[k]]:[790+j*46,BY[k]]; }
+  const steps=[
+    {cap:'A small edge table R with 10 rows, joined with itself on the middle node: R(a1, a2) ⋈ R(a2, a3), all 2-paths. The flat result has <b>13 tuples</b>, 39 values. It is full of repetition: a2 = 2 appears 9 times, and so do its three in-neighbours and three out-neighbours, in every combination. (This is the running example of the FFX paper.)',
+     run:async c=>{ build(); formula(''); flat(); for(const row of v.cells){ row.forEach(cl=>cl.setAttribute('opacity',0)); } for(const row of v.cells){ for(const cl of row) fadeIn(c,cl,120); await c.wait(60); } }},
+    {cap:'Group the tuples by a2. Inside each group, every a1 is paired with every a3: the group is exactly a <b>Cartesian product</b>. For a2 = 2 it is {0, 1, 3} × {5, 6, 7}: 9 tuples described by 6 values. This happens whenever a join is many-to-many through one shared value.',
+     run:async c=>{ FLAT.forEach((r,i)=>{ const k=gi(r[1]); v.cells[i].forEach(cl=>{ cl.bx.setAttribute('fill',`var(--${GC[k]}-soft)`); cl.bx.setAttribute('stroke',`var(--${GC[k]})`); }); });
+       let i0=0; for(const b of A2){ const n=IN[b].length*OUT[b].length; const y1=52+i0*24, y2=52+(i0+n)*24-3; const br=path(v.T,`M 330 ${y1} L 338 ${y1} L 338 ${y2} L 330 ${y2}`,{col:`var(--${GC[gi(b)]})`,w:2}); label(v.T,344,(y1+y2)/2+4,IN[b].length+' × '+OUT[b].length,{size:11,weight:800,fill:`var(--${GC[gi(b)]})`}); i0+=n; await fadeIn(c,br,250); } }},
+    {cap:'Store each group as a <b>product</b>, and the result as a <b>union</b> of products: a2 = 2 × {0,1,3} × {5,6,7} ∪ a2 = 3 × {1} × {2,4} ∪ a2 = 4 × {1,3} × {8}. That takes <b>15 values instead of 39</b>, and it is the same relation: expanding the products gives back the 13 tuples. Factorized databases call this an <b>f-representation</b>.',
+     run:async c=>{ const g=v.F; label(g,480,24,'factorized · union of products',{size:10.5,weight:800,fill:'var(--ok)'});
+       A2.forEach((b,k)=>{ const y=BY[k]; label(g,578,y+17,'×',{anchor:'middle',size:15,weight:800,fill:'var(--muted)'}); label(g,768,y+17,'×',{anchor:'middle',size:15,weight:800,fill:'var(--muted)'}); if(k) label(g,520,y-12,'∪',{anchor:'middle',size:16,weight:800,fill:'var(--muted)'}); });
+       const done=new Set(); const fl=[];
+       FLAT.forEach((r,i)=>{ ['a1','a2','a3'].forEach((col,j)=>{ const x=r[j], b=r[1]; const key=col+b+'_'+x; const [tx_,ty]=tpos(b,col,x); const from=v.cells[i][j]; const cl=cellAt(v.fx,0,0,x,{w:40,h:26,size:12,fill:`var(--${GC[gi(b)]}-soft)`,stroke:`var(--${GC[gi(b)]})`});
+         const sx=168+j*52, sy=52+i*24; fl.push(c.tw(900,u=>mv(cl,lerp(sx,tx_,u),lerp(sy,ty,u))).then(()=>{ cl.remove(); if(!done.has(key)){ done.add(key); cellAt(g,tx_,ty,x,{w:40,h:26,size:12,fill:`var(--${GC[gi(b)]}-soft)`,stroke:`var(--${GC[gi(b)]})`}); } })); }); });
+       await Promise.all(fl); v.T.setAttribute('opacity',.25); label(g,480,376,'15 values  (flat: 39)',{size:13,weight:800,fill:'var(--ok)'}); }},
+    {cap:'The nesting order is given by an <b>f-tree</b>, a tree over the variables. With a2 at the root and a1, a3 as independent children, the result takes 15 values. With the chain a1 → a2 → a3, every a1 must repeat its a2 sub-products, and it takes 22. Choosing the f-tree is an optimization problem, like join ordering; the gap grows quickly with more many-to-many joins.',
+     run:async c=>{ v.T.innerHTML=''; v.T.setAttribute('opacity',1); const g=v.T; const node=(x,y,t,col)=>{ S('circle',{cx:x,cy:y,r:17,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,'stroke-width':1.6},g); label(g,x,y+5,t,{anchor:'middle',size:11.5,weight:800,fill:'var(--ink)'}); };
+       label(g,170,40,'f-tree used',{size:10.5,weight:800,fill:'var(--ok)'}); line(g,260,80,215,140,{col:'var(--muted)',w:1.5}); line(g,260,80,305,140,{col:'var(--muted)',w:1.5}); node(260,80,'a2','ok'); node(215,145,'a1','data'); node(305,145,'a3','data'); label(g,260,190,'15 values',{anchor:'middle',size:12,weight:800,fill:'var(--ok)'});
+       label(g,170,228,'alternative: a chain',{size:10.5,weight:800,fill:'var(--bad)'}); line(g,200,262,260,262,{col:'var(--muted)',w:1.5}); line(g,260,262,320,262,{col:'var(--muted)',w:1.5}); node(200,262,'a1','data'); node(260,262,'a2','data'); node(320,262,'a3','data'); label(g,260,306,'22 values',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'});
+       await fadeIn(c,g,400); }},
+    {cap:'Many computations never need the flat tuples. To <b>count</b>, add over unions and multiply over products: 3·3 + 1·2 + 2·1 = 13. SUM, MIN and MAX and group-bys that follow the f-tree work the same way, so aggregates over a join can cost the size of the factorized form rather than the size of the flat result. Flattening is only needed at the very end, if at all.',
+     run:async c=>{ const g=S('g',{},v.F); A2.forEach((b,k)=>label(g,998,BY[k]+18,IN[b].length+'·'+OUT[b].length+' = '+IN[b].length*OUT[b].length,{anchor:'end',size:11.5,weight:800,fill:'var(--cpu)'})); await fadeIn(c,g,300);
+       formula(String.raw`\text{COUNT} = \sum_{a_2} |A_1(a_2)| \cdot |A_3(a_2)| = 3\cdot 3 + 1\cdot 2 + 2\cdot 1 = 13 \qquad \text{MIN}(a_3) = \min_{a_2} \min A_3(a_2) = 2`); }},
+  ];
+  return Stepper('fz',steps,()=>{ build(); formula(''); flat(); }); })();
+
+/* ======================================================================
+   6 · FFX
+   ====================================================================== */
+demos.fx=(()=>{ const svg=$('#fx-svg'); let v={}; const formula=fmla('fx-f');
+  const A2=[2,3,4], A1=[[0,1,3],[1],[1,3]], A3=[[5,6,7],[2,4],[8]], GC=['data','net','llm'];
+  const flatA=a=>a.flat(), offs=a=>{ const o=[0]; a.forEach(s=>o.push(o[o.length-1]+s.length)); return o; };
+  const RY={a2:52,a1:162,a3:272}, CX=j=>120+j*56;
+  function build(){ svg.innerHTML=''; v={c:{a2:[],a1:[],a3:[]},sel:{a2:[],a1:[],a3:[]}}; v.L=S('g',{},svg); v.V=S('g',{},svg); v.R=S('g',{},svg); v.fx=S('g',{},svg); }
+  function table(){ v.R.innerHTML=''; const g=v.R; const H=['','pipelined','fully packed vectors','factorized intermediates','any f-tree'], X=[30,250,420,620,840];
+    const rows=[['flat vectorized (e.g. DuckDB)','✓','✓','✗','✗'],['FDB: factorized, materialized','✗','✗','✓','✓'],['LBP: list-based processing','✓','✗','✓','✗'],['FFX','✓','✓','✓','✓']];
+    H.forEach((h,j)=>label(g,X[j],40,h,{size:11,weight:800,fill:'var(--muted)'}));
+    rows.forEach((r,i)=>{ const y=58+i*52; box(g,20,y,960,42,{rx:6,fill:i===3?'var(--ok-soft)':i%2?'var(--surface)':'var(--sunk)',stroke:i===3?'var(--ok)':'none',sw:1.6}); r.forEach((t,j)=>label(g,X[j]+(j?40:10),y+27,t,{size:j?16:12.5,weight:800,anchor:j?'middle':'start',fill:j?(t==='✓'?'var(--ok)':t==='✗'?'var(--bad)':'var(--muted)'):'var(--ink)'})); }); }
+  function vec(name,vals,par){ const g=v.V; label(g,30,RY[name]+21,name,{size:13,weight:800,fill:'var(--ink)'});
+    return vals.map((x,j)=>{ const k=par?par[j]:j; const cl=cellAt(g,CX(j),RY[name],x,{w:48,h:32,size:13,fill:`var(--${GC[k]}-soft)`,stroke:`var(--${GC[k]})`}); const s=box(g,CX(j)+14,RY[name]+38,20,7,{rx:2,fill:'var(--ok)',stroke:'none'}); v.c[name].push(cl); v.sel[name].push(s); cl.setAttribute('opacity',0); s.setAttribute('opacity',0); return cl; }); }
+  function links(name,slices){ const g=v.L; const o=offs(slices); slices.forEach((s,k)=>{ if(!s.length) return; const x1=CX(o[k]), x2=CX(o[k+1]-1)+48, y=RY[name]-8; path(g,`M ${x1} ${y+4} L ${x1} ${y} L ${x2} ${y} L ${x2} ${y+4}`,{col:`var(--${GC[k]})`,w:2}); line(g,CX(k)+24,RY.a2+47,(x1+x2)/2,y,{col:`var(--${GC[k]})`,w:1.2,dash:'3 3'}); });
+    label(v.V,CX(6)+6,RY[name]+21,'off = ['+o.join(', ')+']',{size:11.5,weight:800,fill:'var(--cpu)'}); }
+  const parIdx=sl=>sl.flatMap((s,k)=>s.map(()=>k));
+  const steps=[
+    {cap:'Factorized engines such as FDB compute each operator’s <b>whole</b> factorized output before the next operator starts. That keeps the compression but loses <b>pipelining</b> and cache locality (atlas 04). Vectorized engines pipeline but flatten every join. LBP put factorized lists into vectors, but its vectors are sparsely filled and it supports only restricted f-trees. FFX, the lab’s SIGMOD 2026 engine, aims for all four properties (the paper’s Table 1).',
+     run:async c=>{ build(); formula(''); table(); for(const r of v.R.children) r.setAttribute&&0; }},
+    {cap:'FFX keeps one <b>packed vector</b> per attribute of the f-tree, filled contiguously. A child vector stores all of its parent’s slices back to back, and an <b>offset array</b> says where each parent’s slice begins: parent i owns positions [off[i], off[i+1]). Selection bits (green) mark which positions are still valid. The running example from slide 5 needs 15 values in 3 short vectors, with no gaps. (Simplified from the paper’s layout.)',
+     run:async c=>{ v.R.innerHTML=''; const a2=vec('a2',A2), a1=vec('a1',flatA(A1),parIdx(A1)), a3=vec('a3',flatA(A3),parIdx(A3)); for(const n of ['a2','a1','a3']) for(let j=0;j<v.c[n].length;j++){ v.c[n][j].setAttribute('opacity',1); v.sel[n][j].setAttribute('opacity',1); }
+       links('a1',A1); links('a3',A3); }},
+    {cap:'The pipeline fills these vectors one operator at a time. Scan produces a2. Extend joins R(a1, a2) and appends each parent’s matches <b>contiguously</b> into a1, writing the offsets; Extend R(a2, a3) does the same for a3. Each vector holds up to a fixed number of values (like atlas 04’s 2,048), so a batch moves through the whole pipeline while it is still in cache.',
+     run:async c=>{ v.V.innerHTML=''; v.L.innerHTML=''; v.c={a2:[],a1:[],a3:[]}; v.sel={a2:[],a1:[],a3:[]}; const g=v.R; g.innerHTML='';
+       [['Scan a2','disk'],['Extend a1 · R(a1, a2)','cpu'],['Extend a3 · R(a2, a3)','cpu']].forEach(([t,col],i)=>opNode(g,820,40+i*70,250,40,t,null,col));
+       const a2=vec('a2',A2), a1=vec('a1',flatA(A1),parIdx(A1)), a3=vec('a3',flatA(A3),parIdx(A3));
+       const show=async (n,d)=>{ for(let j=0;j<v.c[n].length;j++){ fadeIn(c,v.c[n][j],200); v.sel[n][j].setAttribute('opacity',1); await c.wait(d); } };
+       await show('a2',200); await show('a1',220); links('a1',A1); await show('a3',220); links('a3',A3); }},
+    {cap:'A filter <span class="mono">a3 &lt; 5</span> only clears selection bits: 5, 6, 7 and 8 go. Now a2 = 2 and a2 = 4 have empty a3 slices, so they can produce no tuples. A <b>cascade update</b> clears their bits too, and their a1 slices become irrelevant. Nothing was copied or flattened, and what remains, 3 × {1} × {2, 4}, is two tuples.',
+     run:async c=>{ const g=v.R; const f=opNode(g,820,250,250,40,'Filter a3 < 5',null,'bad'); f.g.setAttribute('opacity',0); await fadeIn(c,f.g,300);
+       const F3=flatA(A3); for(let j=0;j<F3.length;j++){ if(F3[j]>=5){ v.sel.a3[j].setAttribute('fill','var(--bad)'); await c.tw(220,u=>v.c.a3[j].setAttribute('opacity',1-.7*u)); } }
+       await c.wait(400); for(const k of [0,2]){ v.sel.a2[k].setAttribute('fill','var(--bad)'); await c.tw(260,u=>v.c.a2[k].setAttribute('opacity',1-.7*u)); const o=offs(A1); for(let j=o[k];j<o[k+1];j++){ v.c.a1[j].setAttribute('opacity',.3); v.sel.a1[j].setAttribute('fill','var(--line)'); } }
+       label(g,700,330,'cascade: empty child slice → parent invalid',{size:11.5,weight:800,fill:'var(--bad)'}); label(g,700,352,'left: a2 = 3 × {1} × {2, 4} = 2 tuples',{size:11.5,weight:800,fill:'var(--ok)'}); }},
+    {cap:'Semantic operators (atlas 10) send tuples to an LLM. Flat rows repeat every shared value in every row; a <b>factorized prompt</b> writes each shared value once, nests its lists under it, and tells the model to treat each block as a Cartesian product. The paper reports substantially lower token usage and cost while keeping output quality, and in some cases improving it.',
+     run:async c=>{ v.R.innerHTML=''; const g=v.R; const FL=[]; A2.forEach((b,k)=>A1[k].forEach(a=>A3[k].forEach(x=>FL.push(`{"a1":${a},"a2":${b},"a3":${x}}`))));
+       const FZ=A2.map((b,k)=>`{"a2":${b},"a1":[${A1[k]}],"a3":[${A3[k]}]}`); const fl=FL.join(',').length+2, fz=FZ.join(',').length+2;
+       label(g,610,30,'FLAT PROMPT · '+fl+' characters',{size:10.5,weight:800,fill:'var(--bad)'}); FL.slice(0,5).forEach((t,i)=>label(g,610,52+i*19,t+',',{size:11.5,weight:600,fill:'var(--ink)'})); label(g,610,52+5*19,'… 8 more rows',{size:11.5,fill:'var(--muted)'});
+       label(g,610,196,'FACTORIZED PROMPT · '+fz+' characters',{size:10.5,weight:800,fill:'var(--ok)'}); FZ.forEach((t,i)=>label(g,610,218+i*19,t+',',{size:11.5,weight:600,fill:'var(--ink)'}));
+       label(g,610,290,'“each block is the product of its lists”',{size:11,fill:'var(--muted)'}); label(g,610,326,(fl/fz).toFixed(1)+'× fewer characters on 13 tuples;',{size:13,weight:800,fill:'var(--ok)'}); label(g,610,346,'the gap grows with the size of the products',{size:11.5,fill:'var(--muted)'});
+       await fadeIn(c,g,400); formula(String.raw`\text{flat prompt} \propto \sum_{a_2} |A_1|\cdot|A_3| \cdot 3 \qquad \text{factorized prompt} \propto \sum_{a_2} \big(1 + |A_1| + |A_3|\big)`); }},
+  ];
+  return Stepper('fx',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>

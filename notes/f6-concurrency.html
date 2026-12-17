@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F6 · Concurrency and synchronization</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide" data-title="F6 · Concurrency and synchronization">
+<div class="in chapter">
+  <div class="eyebrow"><b>Foundations F6</b> · the cornerstone track · weeks 6–7</div>
+  <h1>Concurrency and<br>synchronization</h1>
+  <p class="lede">A database serves many users at once on many cores. That only works if threads that share memory <b>coordinate</b>: otherwise updates get lost, structures get corrupted, and threads wait on each other forever. This atlas builds the toolbox from the bottom: why <span class="mono">count++</span> is unsafe, locks of several kinds, waiting for a condition, deadlock, lock-free atomics, the surprising order in which cores see each other’s writes, and the hard limit on speedup.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Locks</h3><p>Races and critical sections; mutexes, spinlocks, read-write locks; latches vs locks in a database.</p></div>
+    <div class="card"><h3>2 · Waiting</h3><p>Condition variables for producer and consumer; deadlock, its four conditions, and how to break one.</p></div>
+    <div class="card"><h3>3 · Below the locks</h3><p>Compare-and-swap and lock-free structures; memory ordering; Amdahl’s law.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--mem)"></i>thread A, readers</span>
+    <span><i style="background:var(--llm)"></i>thread B, writers</span>
+    <span><i style="background:var(--cpu)"></i>work being done</span>
+    <span><i style="background:var(--data)"></i>shared data</span>
+    <span><i style="background:var(--ok)"></i>holding a lock, correct</span>
+    <span><i style="background:var(--bad)"></i>waiting, lost, wrong</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Arpaci-Dusseau, <i>Operating Systems: Three Easy Pieces</i>, concurrency chapters 26–32; Herlihy and Shavit, <i>The Art of Multiprocessor Programming</i>, chapters 1, 2, 5, 7 and 10; Coffman et al., <i>System Deadlocks</i> (1971); Sewell et al., <i>x86-TSO</i> (2010); Amdahl (1967); Graefe, <i>A Survey of B-tree Locking Techniques</i> (2010).</p>
+</div>
+</section>
+
+<section class="slide" data-title="1 · Races and critical sections" data-demo="rc">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 1 Locks</b> · how count++ loses updates</div>
+  <h2>Two threads add 1 to the same counter. Sometimes the answer is 1</h2>
+  <div class="panel">
+    <svg id="rc-svg" viewBox="0 0 1000 390" role="img" aria-label="Two threads running load, add, store on a shared counter in different interleavings"></svg>
+    <div class="formula" id="rc-f" hidden></div>
+    <p class="cap" id="rc-cap"></p>
+    <div class="ctrls"><button class="btn" id="rc-prev">← Previous</button><button class="btn" id="rc-next">Next →</button><button class="btn" id="rc-auto">▶ Auto</button><button class="btn" id="rc-re">↺ Replay step</button><span class="cnt" id="rc-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><span class='mono'>count++</span> is three steps: <b>load</b>, <b>add</b>, <b>store</b>. Threads can interleave between them.</li><li>Both load the same old value → one update is <b>lost</b>: a <b>race condition</b>.</li><li>Only 2 of 20 interleavings are correct; bugs appear rarely and silently.</li><li>Fix: make the steps a <b>critical section</b> under a <b>mutex</b>, or use an <b>atomic</b> instruction.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="2 · Mutexes, spinlocks, read-write locks" data-demo="mx">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 1 Locks</b> · what a thread does while it waits</div>
+  <h2>Four threads want one lock: sleep, spin, or share</h2>
+  <div class="panel">
+    <svg id="mx-svg" viewBox="0 0 1000 380" role="img" aria-label="Timelines of four threads competing for a mutex, a spinlock and a read-write lock, then a table of latches versus locks"></svg>
+    <div class="formula" id="mx-f" hidden></div>
+    <p class="cap" id="mx-cap"></p>
+    <div class="ctrls"><button class="btn" id="mx-prev">← Previous</button><button class="btn" id="mx-next">Next →</button><button class="btn" id="mx-auto">▶ Auto</button><button class="btn" id="mx-re">↺ Replay step</button><span class="cnt" id="mx-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Mutex</b>: waiters <b>sleep</b>; no CPU wasted, but each hand-off pays a <b>context switch</b>.</li><li><b>Spinlock</b>: waiters <b>spin</b>; fast hand-off, burns a core. Only for tiny critical sections.</li><li><b>Read-write lock</b>: readers <b>share</b>, a writer is <b>exclusive</b>; prefer writers to avoid starvation.</li><li>Database <b>latch</b> = short, protects a structure, held by a thread. <b>Lock</b> = protects data for a whole <b>transaction</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="3 · Condition variables" data-demo="cv">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 2 Waiting</b> · producer and consumer on a bounded queue</div>
+  <h2>Sleep until something changes, then check again</h2>
+  <div class="panel">
+    <svg id="cv-svg" viewBox="0 0 1000 390" role="img" aria-label="A producer and a consumer sharing a four-slot queue, sleeping on condition variables when it is full or empty"></svg>
+    <div class="formula" id="cv-f" hidden></div>
+    <p class="cap" id="cv-cap"></p>
+    <div class="ctrls"><button class="btn" id="cv-prev">← Previous</button><button class="btn" id="cv-next">Next →</button><button class="btn" id="cv-auto">▶ Auto</button><button class="btn" id="cv-re">↺ Replay step</button><span class="cnt" id="cv-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>A <b>condition variable</b> lets a thread <b>sleep until the state changes</b>.</li><li><span class='mono'>wait(cv, m)</span>: release the mutex, sleep, re-acquire before returning.</li><li><span class='mono'>signal</span> wakes one sleeper; a bounded queue gives <b>back-pressure</b>.</li><li>Always re-check in a <b>while</b> loop: others may run first, wake-ups can be <b>spurious</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="4 · Deadlock" data-demo="dl">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 2 Waiting</b> · a cycle of waiting</div>
+  <h2>Each holds what the other needs, so both wait forever</h2>
+  <div class="panel">
+    <svg id="dl-svg" viewBox="0 0 1000 390" role="img" aria-label="Two threads and two locks forming a wait-for cycle, the four conditions for deadlock, and two ways out"></svg>
+    <div class="formula" id="dl-f" hidden></div>
+    <p class="cap" id="dl-cap"></p>
+    <div class="ctrls"><button class="btn" id="dl-prev">← Previous</button><button class="btn" id="dl-next">Next →</button><button class="btn" id="dl-auto">▶ Auto</button><button class="btn" id="dl-re">↺ Replay step</button><span class="cnt" id="dl-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Deadlock</b>: a cycle of threads, each waiting for a lock another holds.</li><li>Needs all four: <b>mutual exclusion</b>, <b>hold and wait</b>, <b>no preemption</b>, <b>circular wait</b>.</li><li>Prevent: one <b>global lock order</b> (no cycle can form).</li><li>Databases <b>detect</b>: find a cycle in the <b>wait-for graph</b>, abort a <b>victim</b>, retry it.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="5 · Atomics and compare-and-swap" data-demo="cs">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 3 Below the locks</b> · lock-free updates and the ABA problem</div>
+  <h2>Compare-and-swap: "change it only if nobody changed it since I looked"</h2>
+  <div class="panel">
+    <svg id="cs-svg" viewBox="0 0 1000 400" role="img" aria-label="Two threads incrementing a counter with a CAS retry loop, and a lock-free stack where the ABA problem corrupts the head"></svg>
+    <div class="formula" id="cs-f" hidden></div>
+    <p class="cap" id="cs-cap"></p>
+    <div class="ctrls"><button class="btn" id="cs-prev">← Previous</button><button class="btn" id="cs-next">Next →</button><button class="btn" id="cs-auto">▶ Auto</button><button class="btn" id="cs-re">↺ Replay step</button><span class="cnt" id="cs-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>CAS</b>(addr, expected, new): write only if the value is still what you read, <b>atomically</b>.</li><li>Lock-free update = read, compute, CAS, and <b>retry</b> if it failed.</li><li><b>ABA</b>: the value went A → B → A, so CAS succeeds on a changed structure.</li><li>Fix ABA with a <b>version counter</b> beside the pointer, or <b>hazard pointers</b> / <b>epochs</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="6 · Memory ordering" data-demo="mo">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 3 Below the locks</b> · store buffers and fences</div>
+  <h2>Another core may see your writes late, and in a different order</h2>
+  <div class="panel">
+    <svg id="mo-svg" viewBox="0 0 1000 390" role="img" aria-label="Two cores whose writes wait in store buffers, so each reads the other's old value"></svg>
+    <div class="formula" id="mo-f" hidden></div>
+    <p class="cap" id="mo-cap"></p>
+    <div class="ctrls"><button class="btn" id="mo-prev">← Previous</button><button class="btn" id="mo-next">Next →</button><button class="btn" id="mo-auto">▶ Auto</button><button class="btn" id="mo-re">↺ Replay step</button><span class="cnt" id="mo-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Writes wait in a private <b>store buffer</b>; a later read can overtake them.</li><li>So both cores can read the <b>old</b> values: not <b>sequentially consistent</b>.</li><li>A <b>fence</b> drains the buffer first; it costs tens of cycles.</li><li>Publish data with <b>store-release</b> / <b>load-acquire</b>. Locks include these, so locked code is safe.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="7 · Amdahl's law" data-demo="am">
+<div class="in">
+  <div class="eyebrow"><b>F6 · 3 Below the locks</b> · the serial part sets the limit</div>
+  <h2>More cores only speed up the part that can run in parallel</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:330px"><label>parallel fraction p <output id="am-pv">0.90</output></label><input type="range" id="am-p" min="50" max="99" value="90"></div>
+    <div class="ctl" style="max-width:330px"><label>cores n <output id="am-nv">8</output></label><input type="range" id="am-n" min="1" max="64" value="8"></div>
+  </div>
+  <div class="panel">
+    <svg id="am-svg" viewBox="0 0 1000 330" role="img" aria-label="Run time on one core and on n cores, and the speedup curve against the number of cores"></svg>
+    <p class="cap" id="am-cap"></p>
+  </div>
+  <div class="grid g2">
+    <div class="panel"><h3>Amdahl’s law</h3><div class="formula" data-tex="S(n) = \frac{1}{(1-p) + \dfrac{p}{n}} \qquad \lim_{n \to \infty} S(n) = \frac{1}{1-p}"></div><p style="font-size:13.5px;color:var(--muted)">With 5% serial work (<span data-tex="p = 0.95"></span>) no number of cores gives more than 20×. Locks, a single log, and a final merge step are serial parts.</p></div>
+    <div class="panel"><h3>Gustafson’s view</h3><div class="formula" data-tex="S(n) = (1-p) + p\,n \quad \text{(bigger problem on more cores)}"></div><p style="font-size:13.5px;color:var(--muted)">If the data grows with the machine, the parallel part grows and the serial part stays small. That is why scans and joins over big tables scale, and a single-row update does not.</p></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Speedup is limited by the <b>serial fraction</b>: <span data-tex='S(n) = 1/((1-p) + p/n)'></span>.</li><li>Upper bound <span data-tex='1/(1-p)'></span>: 5% serial means at most 20×.</li><li>Extra cores sit <b>idle</b> while the serial part runs; efficiency falls as n grows.</li><li><b>Gustafson</b>: grow the data with the machine and the parallel part dominates.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="Where concurrency lives in a database">
+<div class="in">
+  <div class="eyebrow"><b>F6 · summary</b> · every tool here is inside a database engine</div>
+  <h2>A database is a concurrent program with users</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Latches</h3><p>Short read-write locks on in-memory structures. A B-tree descent <b>crabs</b>: latch the child, then release the parent if the child cannot split. The buffer pool latches each frame.</p></div>
+    <div class="card"><h3>Locks and 2PL</h3><p>A <b>lock manager</b> grants shared and exclusive locks on rows and tables to transactions, held until commit (two-phase locking). It keeps a <b>wait-for graph</b> and aborts a victim to break deadlocks.</p></div>
+    <div class="card"><h3>Waiting</h3><p>Condition variables, or their equivalents, wake a transaction when its lock is granted, a log writer when the buffer fills, an exchange operator when a partition has rows.</p></div>
+    <div class="card"><h3>Lock-free structures</h3><p>Hot paths avoid locks with CAS: the <b>Bw-tree</b> (Hekaton), lock-free hash tables, atomic counters for transaction ids. Memory is reclaimed with <b>epochs</b>, which also prevents ABA.</p></div>
+    <div class="card"><h3>Memory ordering</h3><p>Every lock already includes the right fences. Code that skips locks (version counters, optimistic latches as in LeanStore, log buffers) needs acquire and release explicitly.</p></div>
+    <div class="card"><h3>Scaling</h3><p>Amdahl in practice: one global lock or one log flush caps throughput. HyPer’s <b>morsel-driven</b> parallelism (paper 04) splits work into small chunks so the serial part stays tiny.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>F6 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Why can two threads each running <span class="mono">count++</span> once leave the counter at 1?</summary><p><span class="mono">count++</span> is load, add, store. If both load 0 before either stores, both store 1: one update is <b>lost</b>. Only 2 of the 20 possible interleavings give 2.</p></details>
+    <details><summary>When is a spinlock better than a mutex that sleeps?</summary><p>When the critical section is shorter than a context switch and each thread has its own core. Spinning wastes CPU but avoids the cost of sleeping and waking. Real mutexes spin briefly, then sleep.</p></details>
+    <details><summary>What is the difference between a latch and a lock in a database?</summary><p>A <b>latch</b> protects an in-memory structure (a page, a bucket) for microseconds, held by a thread, deadlocks avoided by ordering. A <b>lock</b> protects database contents for a whole transaction, managed by the lock manager, deadlocks detected and resolved.</p></details>
+    <details><summary>What does <span class="mono">wait(cv, m)</span> do with the mutex, and why must the condition be re-checked in a <span class="mono">while</span> loop?</summary><p>It releases <span class="mono">m</span> and sleeps, then re-acquires <span class="mono">m</span> before returning. Between the signal and the wake-up another thread may have changed the state (or the wake-up was spurious), so the condition may be false again.</p></details>
+    <details><summary>Name the four conditions for deadlock. Which one does a global lock order break?</summary><p>Mutual exclusion, hold and wait, no preemption, circular wait. Taking locks in one global order makes a <b>cycle</b> impossible, so it breaks circular wait.</p></details>
+    <details><summary>What does CAS do, and how does a CAS loop avoid lost updates without a lock?</summary><p><span class="mono">CAS(addr, old, new)</span> atomically writes <span class="mono">new</span> only if the value is still <span class="mono">old</span>. If another thread changed it, the CAS fails and the loop re-reads and retries.</p></details>
+    <details><summary>What is the ABA problem, and one fix?</summary><p>A value changes from A to B and back to A, so a CAS that expected A succeeds although the structure changed underneath (a node it relies on was freed). Fix: a <b>version counter</b> next to the pointer, or safe memory reclamation (hazard pointers, epochs).</p></details>
+    <details><summary>In the store-buffer example, how can both cores read 0? What prevents it?</summary><p>Each write waits in its core’s <b>store buffer</b> while the following read goes to memory and sees the old value. A <b>fence</b> (or sequentially consistent atomics) drains the buffer before the read.</p></details>
+    <details><summary>With 10% serial work, what is the best speedup on 8 cores, and on infinitely many?</summary><p><span data-tex="S(8) = 1 / (0.1 + 0.9/8) \approx 4.7"></span>; the limit is <span data-tex="1/0.1 = 10"></span>.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers for F6 */
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function chipFly(c,layer,text,pts,col,d=650){ const g=S('g',{},layer); const w=text.length*7.4+18; box(g,-w/2,-13,w,26,{rx:13,fill:col,stroke:'none'}); label(g,0,5,text,{anchor:'middle',fill:'#fff',weight:600,size:11.5});
+  return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+const hlx=(el,col,w=3)=>{ el.setAttribute('stroke',col); el.setAttribute('stroke-width',w); };
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+function node(p,x,y,t,o={}){ const g=S('g',{},p); mv(g,x,y); const c=S('circle',{r:o.r||19,fill:o.fill||'var(--data-soft)',stroke:o.stroke||'var(--data)','stroke-width':2},g); const l=label(g,0,(o.size||14)*.36,String(t),{anchor:'middle',size:o.size||14,weight:700,fill:'var(--ink)'}); g._x=x; g._y=y; g.c=c; g.l=l; return g; }
+function place(g,x,y){ g._x=x; g._y=y; mv(g,x,y); }
+function bnode(p,x,y,t,o={}){ const g=S('g',{},p); mv(g,x,y); const w=o.w||String(t).length*(o.size||12)*.6+22, h=o.h||30; const r=box(g,-w/2,-h/2,w,h,{rx:7,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)',sw:o.sw||1.6}); const l=label(g,0,(o.size||12)*.36,String(t),{anchor:'middle',size:o.size||12,weight:o.weight||600,fill:o.ink||'var(--ink)'}); g._x=x; g._y=y; g.w=w; g.h=h; g.r=r; g.l=l; return g; }
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+const FAST=c=>({...c,fast:true,wait:async()=>{},tw:async(d,f)=>f(1),along:async(d,pts,set)=>{ const p=at(pts,1); set(p[0],p[1]); }});
+/* a code panel: lines with a highlight bar each */
+function codePanel(p,x,y,w,title,lines,col,o={}){ const g=S('g',{},p); box(g,x,y,w,o.h||(lines.length*24+40),{rx:10,fill:'var(--surface)',stroke:col,sw:1.6}); label(g,x+14,y+20,title,{fill:col,weight:700,ls:'.05em',size:11});
+  const L=lines.map((s,k)=>{ const r=box(g,x+8,y+30+k*24,w-16,22,{rx:4,fill:'transparent',stroke:'none'}); const t=label(g,x+16,y+46+k*24,s,{size:o.size||13,weight:600,fill:'var(--ink)'}); return {r,t,s}; }); return {g,L}; }
+function hlLine(P,k,col){ P.L.forEach((l,i)=>fill(l.r,i===k?col:'transparent')); }
+
+/* ======================================================================
+   1 · RACES
+   ====================================================================== */
+demos.rc=(()=>{ const svg=$('#rc-svg'); let v={}; const formula=fmla('rc-f');
+  const PL=['load   r ← count','add    r ← r + 1','store  count ← r'], LL=['lock(m)',...PL,'unlock(m)'];
+  const TX={A:30,B:700}, TC={A:'var(--mem)',B:'var(--llm)'}, TS={A:'var(--mem-soft)',B:'var(--llm-soft)'};
+  function build(locked){ svg.innerHTML=''; v={P:{},reg:{},regT:{},st:{},mem:0,owner:null,waiting:null,k:0,locked}; const g=v.g=S('g',{},svg);
+    for(const t of ['A','B']){ const x=TX[t]; const L=locked?LL:PL; v.P[t]=codePanel(g,x,24,270,'THREAD '+t+' · count++',L,TC[t],{h:210});
+      box(g,x+14,196,110,28,{rx:6,fill:TS[t],stroke:TC[t],sw:1.3}); v.regT[t]=label(g,x+24,215,'r = ?',{size:13,weight:700,fill:'var(--ink)'}); v.st[t]=label(g,x+134,215,'',{size:11.5,weight:700,fill:'var(--bad)'}); }
+    label(g,500,40,'SHARED MEMORY',{anchor:'middle',fill:'var(--data)',weight:700,ls:'.05em',size:11});
+    v.memB=box(g,425,50,150,84,{rx:10,fill:'var(--data-soft)',stroke:'var(--data)',sw:2}); label(g,500,72,'count',{anchor:'middle',size:12,weight:600}); v.memT=label(g,500,118,'0',{anchor:'middle',size:34,weight:800,fill:'var(--ink)'});
+    if(locked){ v.lockB=box(g,425,150,150,40,{rx:8,fill:'var(--sunk)',stroke:'var(--muted)',sw:1.5}); v.lockT=label(g,500,175,'mutex m: free',{anchor:'middle',size:12,weight:700,fill:'var(--ink)'}); }
+    v.tlT=label(g,30,262,'ORDER OF EVENTS',{fill:'var(--ink)',weight:700,ls:'.05em',size:11}); v.tl=S('g',{},g);
+    v.res=label(g,30,340,'',{size:16,weight:800,fill:'var(--ink)'}); v.res2=label(g,30,362,'',{size:12,weight:600}); }
+  const RP=t=>[TX[t]+69,210];
+  function chip(t,o,bad){ const x=30+v.k*86; const cg=S('g',{},v.tl); box(cg,x,274,80,28,{rx:14,fill:bad?'var(--bad-soft)':TS[t],stroke:bad?'var(--bad)':TC[t],sw:1.4}); label(cg,x+40,293,`${t} ${o}${bad?' ✗':''}`,{anchor:'middle',size:11.5,weight:700,fill:'var(--ink)'}); v.k++; }
+  function setLock(){ if(!v.lockT) return; v.lockT.textContent=v.owner?`mutex m: held by ${v.owner}`:'mutex m: free'; fill(v.lockB,v.owner?TS[v.owner]:'var(--sunk)',v.owner?TC[v.owner]:'var(--muted)'); }
+  async function op(c,t,o){ const P=v.P[t], k=P.L.findIndex(l=>l.s.startsWith(o)); hlLine(P,k,TS[t]);
+    if(o==='load'){ await chipFly(c,v.g,'count = '+v.mem,[[500,104],RP(t)],TC[t],520); v.reg[t]=v.mem; v.regT[t].textContent='r = '+v.reg[t]; chip(t,o); }
+    else if(o==='add'){ v.reg[t]++; v.regT[t].textContent='r = '+v.reg[t]; chip(t,o); await c.wait(280); }
+    else if(o==='store'){ await chipFly(c,v.g,'count ← '+v.reg[t],[RP(t),[500,104]],TC[t],520); v.mem=v.reg[t]; v.memT.textContent=String(v.mem); chip(t,o); }
+    else if(o==='lock'){ if(!v.owner){ v.owner=t; setLock(); chip(t,o); } else { v.waiting=t; v.st[t].textContent='waiting for m…'; fill(P.L[k].r,'var(--bad-soft)'); chip(t,o,true); } await c.wait(300); }
+    else if(o==='unlock'){ v.owner=null; chip(t,o); if(v.waiting){ const w=v.waiting; v.waiting=null; v.owner=w; v.st[w].textContent=''; fill(v.P[w].L[0].r,'transparent'); await c.wait(250); chip(w,'lock'); } setLock(); await c.wait(250); }
+    await c.wait(200); if(!(o==='lock'&&v.waiting===t)) fill(P.L[k].r,'transparent'); }
+  async function seq(c,S_){ for(const [t,o] of S_) await op(c,t,o); v.P.A.L.forEach(l=>fill(l.r,'transparent')); v.P.B.L.forEach(l=>fill(l.r,'transparent')); }
+  const steps=[
+    {cap:'Two threads share one variable, <span class="mono">count</span>, starting at 0. Each runs <span class="mono">count++</span> once, so we expect 2. But <span class="mono">count++</span> is not one step: the CPU <b>loads</b> the value into a register, <b>adds</b> 1, and <b>stores</b> it back. The scheduler may switch threads between any two of them.',
+     run:async c=>{ build(false); formula(''); }},
+    {cap:'A lucky order: A runs all three steps, then B. B loads the 1 that A stored, and the result is 2.',
+     run:async c=>{ build(false); formula(''); await seq(c,[['A','load'],['A','add'],['A','store'],['B','load'],['B','add'],['B','store']]); v.res.textContent='count = 2 ✓'; v.res.setAttribute('fill','var(--ok)'); }},
+    {cap:'An unlucky order: both load 0 before either stores. Both compute 1, both store 1. One increment is <b>lost</b>, and nothing reports an error. This is a <b>race condition</b>: the result depends on timing. It may pass every test and fail once a week in production.',
+     run:async c=>{ build(false); await seq(c,[['A','load'],['B','load'],['A','add'],['B','add'],['A','store'],['B','store']]); v.res.textContent='count = 1 ✗  lost update'; v.res.setAttribute('fill','var(--bad)');
+       v.res2.textContent='only 2 of the 20 possible orders give the right answer'; formula(String.raw`\binom{6}{3} = 20 \text{ interleavings of two 3-step sequences} \qquad \text{correct only if one thread's 3 steps all come first}`); }},
+    {cap:'The fix: make the three steps a <b>critical section</b> that only one thread may be in at a time, guarded by a <b>mutex</b> (mutual exclusion lock). B tries to lock while A holds it, so B <b>waits</b>. When A unlocks, B gets the lock and loads the 2 that A stored.',
+     run:async c=>{ build(true); formula(''); await seq(c,[['A','lock'],['A','load'],['B','lock'],['A','add'],['A','store'],['A','unlock'],['B','load'],['B','add'],['B','store'],['B','unlock']]); v.res.textContent='count = 2 ✓  every time'; v.res.setAttribute('fill','var(--ok)'); }},
+    {cap:'At scale: two threads each add 1 a million times. Without a lock, a typical run ends well short of 2,000,000, and a different number every run. With a mutex the answer is always right, but every increment now pays for the lock. Slide 5 shows a cheaper fix for a single counter: an <b>atomic</b> instruction.',
+     run:async c=>{ build(true); formula(''); v.tl.innerHTML=''; const g=v.tl; v.tlT.textContent='2 THREADS × 1,000,000 INCREMENTS EACH';
+       const rows=[['expected',2000000,'var(--ink)'],['no lock (one run)',1218377,'var(--bad)'],['with a mutex',2000000,'var(--ok)']];
+       const bars=rows.map(([n,val,col],i)=>{ const y=278+i*30; label(g,30,y+14,n,{size:12,weight:600,fill:'var(--ink)'}); box(g,220,y,600,20,{rx:4,fill:'var(--sunk)',stroke:'none'}); const b=box(g,220,y,0,20,{rx:4,fill:col,stroke:'none'}); const t=label(g,830,y+15,'',{size:12.5,weight:700,fill:col}); return {b,t,val}; });
+       await c.tw(1400,u=>bars.forEach(r=>{ r.b.setAttribute('width',600*r.val/2000000*u); r.t.textContent=Math.round(r.val*u).toLocaleString('en-US'); }));
+       v.res.textContent=''; }},
+  ];
+  return Stepper('rc',steps,()=>{ build(false); formula(''); }); })();
+
+/* ======================================================================
+   2 · LOCK KINDS
+   ====================================================================== */
+demos.mx=(()=>{ const svg=$('#mx-svg'); const v={}; const formula=fmla('mx-f');
+  const X=t=>100+t*28, LY=k=>66+k*46;
+  const K={work:['var(--cpu-soft)','var(--cpu)','own work'],cs:['var(--ok)','var(--ok)','critical section'],sleep:['var(--surface)','var(--muted)','asleep'],wake:['var(--warn)','var(--warn)','waking up'],spin:['var(--bad)','var(--bad)','spinning'],read:['var(--mem)','var(--mem)','read (shared)'],write:['var(--llm)','var(--llm)','write (exclusive)']};
+  const SC={
+    mutex:[[0,0,2,'work'],[0,2,7,'cs'],[0,7,12,'work'],[1,0,3,'work'],[1,3,7,'sleep'],[1,7,8,'wake'],[1,8,13,'cs'],[1,13,17,'work'],[2,0,4,'work'],[2,4,13,'sleep'],[2,13,14,'wake'],[2,14,19,'cs'],[2,19,23,'work'],[3,0,5,'work'],[3,5,19,'sleep'],[3,19,20,'wake'],[3,20,25,'cs'],[3,25,28,'work']],
+    spin:[[0,0,2,'work'],[0,2,7,'cs'],[0,7,12,'work'],[1,0,3,'work'],[1,3,7,'spin'],[1,7,12,'cs'],[1,12,16,'work'],[2,0,4,'work'],[2,4,12,'spin'],[2,12,17,'cs'],[2,17,21,'work'],[3,0,5,'work'],[3,5,17,'spin'],[3,17,22,'cs'],[3,22,25,'work']],
+    rw:[[0,0,2,'work'],[0,2,7,'read'],[0,7,12,'work'],[1,0,3,'work'],[1,3,8,'read'],[1,8,12,'work'],[2,0,4,'work'],[2,4,8,'sleep'],[2,8,13,'write'],[2,13,17,'work'],[3,0,5,'work'],[3,5,13,'sleep'],[3,13,18,'read'],[3,18,21,'work']]};
+  const ROLE={mutex:['T1','T2','T3','T4'],spin:['T1','T2','T3','T4'],rw:['T1 reader','T2 reader','T3 writer','T4 reader']};
+  function build(){ svg.innerHTML=''; const g=v.gantt=S('g',{},svg);
+    let lx=100; v.leg={}; for(const k in K){ const lg=S('g',{},g); box(lg,lx,14,14,14,{rx:3,fill:K[k][0],stroke:K[k][1],sw:1.4}); if(k==='sleep') lg.lastChild.setAttribute('stroke-dasharray','3 2'); label(lg,lx+19,26,K[k][2],{size:10.5,fill:'var(--ink)'}); v.leg[k]=lg; lx+=K[k][2].length*6.3+38; }
+    v.names=[0,1,2,3].map(k=>label(g,24,LY(k)+20,'',{size:12,weight:700,fill:'var(--ink)'}));
+    [0,1,2,3].forEach(k=>box(g,X(0),LY(k),X(30)-X(0),30,{rx:4,fill:'var(--sunk)',stroke:'none'}));
+    S('path',{d:`M${X(0)} 252 H${X(30)}`,stroke:'var(--line)','stroke-width':1.5,fill:'none'},g); for(let t=0;t<=30;t+=5) label(g,X(t),268,String(t),{anchor:'middle',size:10}); label(g,X(30),284,'time →',{anchor:'end',size:10.5});
+    v.seg=S('g',{},g); v.cur=S('path',{stroke:'var(--ink)','stroke-width':1.5,'stroke-dasharray':'4 3'},g);
+    v.stats=[0,1,2].map(i=>label(g,24,310+i*22,'',{size:12.5,weight:i?600:700,fill:'var(--ink)'}));
+    v.tab=S('g',{},svg); vis(v.tab,0); table(v.tab); }
+  function draw(sc,T){ v.seg.innerHTML=''; ROLE[sc].forEach((n,k)=>v.names[k].textContent=n);
+    for(const [k,t0,t1,kind] of SC[sc]){ if(T<=t0) continue; const e=Math.min(T,t1), w=(e-t0)*28; const r=box(v.seg,X(t0)+.5,LY(k)+1,Math.max(0,w-1),28,{rx:3,fill:K[kind][0],stroke:K[kind][1],sw:1.4}); if(kind==='sleep') r.setAttribute('stroke-dasharray','4 3');
+      const lab={cs:'CS',sleep:'zz',spin:'spin',read:'read',write:'write',wake:''}[kind]; if(lab&&w>30) label(v.seg,X(t0)+w/2,LY(k)+19,lab,{anchor:'middle',size:10.5,weight:700,fill:kind==='sleep'?'var(--muted)':kind==='cs'||kind==='spin'||kind==='write'||kind==='read'?'#fff':'var(--ink)'}); }
+    v.cur.setAttribute('d',`M${X(T)} ${LY(0)-6} V252`); }
+  const LEG={mutex:['work','cs','sleep','wake'],spin:['work','cs','spin'],rw:['work','read','write','sleep']};
+  function legend(sc){ for(const k in v.leg) v.leg[k].setAttribute('opacity',LEG[sc].includes(k)?1:.2); }
+  async function play(c,sc,stats){ vis(v.gantt,1); vis(v.tab,0); legend(sc); v.stats.forEach(s=>s.textContent=''); await c.tw(2600,u=>draw(sc,30*u),true); draw(sc,30); stats.forEach((s,i)=>v.stats[i].textContent=s); }
+  function table(g){ const C=[24,190,590];
+    label(g,C[1],32,'LATCH',{fill:'var(--cpu)',weight:800,ls:'.06em',size:13}); label(g,C[2],32,'LOCK',{fill:'var(--llm)',weight:800,ls:'.06em',size:13});
+    const R=[['protects',['an in-memory structure:','a B-tree page, a hash bucket, a frame'],['database contents:','rows, pages, tables']],['held for',['nanoseconds to microseconds'],['the whole transaction']],['held by',['a thread'],['a transaction']],['modes',['read, write'],['shared, exclusive, intention, …']],['deadlocks',['avoided by discipline:','always latch in one order'],['detected and resolved:','abort a transaction (slide 4)']],['built from',['the mutexes, spinlocks and','read-write locks on this slide'],['a lock table in the lock manager,','itself protected by latches']]];
+    R.forEach(([h,a,b],i)=>{ const y=60+i*52; box(g,14,y-6,972,46,{rx:6,fill:i%2?'transparent':'var(--sunk)',stroke:'none'}); label(g,C[0],y+14,h,{size:12,weight:700,fill:'var(--ink)'});
+      a.forEach((s,j)=>label(g,C[1],y+14+j*18,s,{size:12.5,weight:600,fill:'var(--ink)'})); b.forEach((s,j)=>label(g,C[2],y+14+j*18,s,{size:12.5,weight:600,fill:'var(--ink)'})); }); }
+  const steps=[
+    {cap:'A <b>mutex</b>: T1 gets the lock; T2, T3 and T4 arrive while it is held and go to <b>sleep</b> in a queue. Each unlock wakes the next one, which costs a <b>context switch</b> (yellow) before it can run. Sleeping threads use no CPU, which is right when the wait may be long.',
+     run:async c=>{ formula(''); await play(c,'mutex',['mutex: last thread done at t = 28','waiting costs no CPU, but every hand-off pays a wake-up','good for long or unpredictable critical sections']); }},
+    {cap:'A <b>spinlock</b>: waiting threads loop, re-checking the lock (red). No sleep, no wake-up, so each hand-off is immediate and all finish earlier. But spinning burns a whole core doing nothing: 4 + 8 + 12 = 24 time units here. Worth it only when critical sections are a few instructions long and each thread has its own core.',
+     run:async c=>{ formula(''); await play(c,'spin',['spinlock: last thread done at t = 25','24 units of CPU burnt spinning','real mutexes (Linux futex) spin briefly, then sleep']); }},
+    {cap:'A <b>read-write lock</b>: readers don’t conflict, so T1 and T2 read <b>at the same time</b>. The writer T3 needs exclusive access and waits until both readers leave. T4, a reader arriving after the writer, waits too: this lock prefers writers, so a stream of readers cannot <b>starve</b> them.',
+     run:async c=>{ formula(''); await play(c,'rw',['read-write lock: readers share, a writer is alone','T3 waits for both readers; T4 waits behind the writer','B-tree pages use these: many lookups, few changes']); }},
+    {cap:'In a database these primitives are called <b>latches</b>, to tell them apart from transaction <b>locks</b>. Latches keep a data structure physically consistent for a moment; locks keep the data logically consistent for a whole transaction. Same word "lock" in textbooks, two very different jobs.',
+     run:async c=>{ vis(v.gantt,0); vis(v.tab,1); formula(''); }},
+  ];
+  return Stepper('mx',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   3 · CONDITION VARIABLES
+   ====================================================================== */
+demos.cv=(()=>{ const svg=$('#cv-svg'); const v={}; const formula=fmla('cv-f');
+  const PC=['lock(m)','while (count == 4) wait(notFull, m)','put(item); count++','signal(notEmpty)','unlock(m)'];
+  const CC=['lock(m)','while (count == 0) wait(notEmpty, m)','x = take(); count--','signal(notFull)','unlock(m)'];
+  const SX=k=>376+k*62, PX=[110,118], CX=[890,118];
+  function build(){ svg.innerHTML=''; const g=v.g=S('g',{},svg);
+    v.P=node(g,...PX,'P',{r:32,size:18,fill:'var(--mem-soft)',stroke:'var(--mem)'}); v.C=node(g,...CX,'C',{r:32,size:18,fill:'var(--llm-soft)',stroke:'var(--llm)'});
+    label(g,PX[0],70,'PRODUCER',{anchor:'middle',fill:'var(--mem)',weight:700,ls:'.05em',size:11}); label(g,CX[0],70,'CONSUMER',{anchor:'middle',fill:'var(--llm)',weight:700,ls:'.05em',size:11});
+    v.ps=label(g,PX[0],170,'',{anchor:'middle',size:12,weight:700,fill:'var(--ink)'}); v.cs=label(g,CX[0],170,'',{anchor:'middle',size:12,weight:700,fill:'var(--ink)'});
+    label(g,500,70,'BOUNDED QUEUE · 4 slots',{anchor:'middle',fill:'var(--data)',weight:700,ls:'.05em',size:11});
+    for(let k=0;k<4;k++) box(g,SX(k),90,54,54,{rx:8,fill:'var(--sunk)',stroke:'var(--line)',sw:1.4});
+    v.cnt=label(g,500,166,'count = 0',{anchor:'middle',size:13,weight:700,fill:'var(--ink)'});
+    v.wq=label(g,500,196,'',{anchor:'middle',size:12,weight:700,fill:'var(--bad)'});
+    v.items=[]; v.it=S('g',{},g); v.n=0;
+    v.PP=codePanel(g,24,214,460,'PRODUCER',PC,'var(--mem)',{h:166}); v.CP=codePanel(g,516,214,460,'CONSUMER',CC,'var(--llm)',{h:166}); }
+  function item(n,x,y){ const g=S('g',{},v.it); box(g,-22,-22,44,44,{rx:7,fill:'var(--data-soft)',stroke:'var(--data)',sw:1.6}); label(g,0,6,String(n),{anchor:'middle',size:16,weight:800,fill:'var(--ink)'}); mv(g,x,y); return g; }
+  const cnt=()=>v.cnt.textContent=`count = ${v.items.length}`;
+  async function put(c){ const n=++v.n; hlLine(v.PP,2,'var(--mem-soft)'); const g=item(n,PX[0],PX[1]); const k=v.items.length; await c.tw(450,u=>mv(g,lerp(PX[0],SX(k)+27,u),lerp(PX[1],117,u))); v.items.push(g); cnt(); }
+  async function take(c){ hlLine(v.CP,2,'var(--llm-soft)'); const g=v.items.shift(); const from=v.items.map((_,i)=>SX(i+1)+27); await c.tw(450,u=>{ mv(g,lerp(SX(0)+27,CX[0],u),117); v.items.forEach((x,i)=>mv(x,lerp(from[i],SX(i)+27,u),117)); }); g.remove(); cnt(); return g; }
+  async function line_(c,P,k,col,ms=380){ hlLine(P,k,col); await c.wait(ms); }
+  const steps=[
+    {cap:'A producer puts items into a 4-slot queue; a consumer takes them out. A mutex <span class="mono">m</span> protects the queue. But what should the consumer do when the queue is <b>empty</b>? Spinning wastes a core. It needs to <b>sleep until the state changes</b>. That is what a <b>condition variable</b> is for.',
+     run:async c=>{ formula(''); v.ps.textContent='idle'; v.cs.textContent='idle'; }},
+    {cap:'The consumer arrives first. It locks <span class="mono">m</span>, finds <span class="mono">count == 0</span>, and calls <span class="mono">wait(notEmpty, m)</span>: this <b>releases the mutex and sleeps</b> in one atomic step, so the producer can get in.',
+     run:async c=>{ await line_(c,v.CP,0,'var(--llm-soft)'); await line_(c,v.CP,1,'var(--bad-soft)',500); v.cs.textContent='asleep on notEmpty'; v.cs.setAttribute('fill','var(--bad)'); fill(v.C.c,'var(--surface)'); v.wq.textContent='sleeping on notEmpty: C';
+       formula(String.raw`\texttt{wait(cv, m)}:\;\; \text{release } m \;\to\; \text{sleep until signalled} \;\to\; \text{re-acquire } m \;\to\; \text{return}`); }},
+    {cap:'The producer locks, sees room, puts item 1, and calls <span class="mono">signal(notEmpty)</span>: one sleeper wakes. The consumer re-acquires the mutex, <b>re-checks</b> its condition (count is 1 now), takes the item, and signals <span class="mono">notFull</span> in case a producer is waiting.',
+     run:async c=>{ formula(''); await line_(c,v.PP,0,'var(--mem-soft)'); await line_(c,v.PP,1,'var(--mem-soft)'); await put(c); await line_(c,v.PP,3,'var(--ok-soft)',300); v.wq.textContent=''; v.cs.textContent='woken'; v.cs.setAttribute('fill','var(--ok)'); fill(v.C.c,'var(--llm-soft)'); await line_(c,v.PP,4,'var(--mem-soft)',300); hlLine(v.PP,-1);
+       await line_(c,v.CP,1,'var(--ok-soft)'); await take(c); await line_(c,v.CP,3,'var(--llm-soft)',300); await line_(c,v.CP,4,'var(--llm-soft)',300); hlLine(v.CP,-1); v.cs.textContent='consumed item 1'; v.cs.setAttribute('fill','var(--ink)'); }},
+    {cap:'Now the producer is faster. It fills all four slots. On the fifth item it finds <span class="mono">count == 4</span> and sleeps on <span class="mono">notFull</span>. A bounded queue gives <b>back-pressure</b>: a fast producer is slowed to the consumer’s pace instead of filling memory.',
+     run:async c=>{ v.cs.textContent='busy elsewhere'; for(let i=0;i<4;i++){ await line_(c,v.PP,1,'var(--mem-soft)',200); await put(c); } await line_(c,v.PP,1,'var(--bad-soft)',500); hlLine(v.PP,1,'var(--bad-soft)');
+       v.ps.textContent='asleep on notFull'; v.ps.setAttribute('fill','var(--bad)'); fill(v.P.c,'var(--surface)'); v.wq.textContent='sleeping on notFull: P'; }},
+    {cap:'The consumer takes item 2 and signals <span class="mono">notFull</span>. The producer wakes, re-acquires the mutex, re-checks (<span class="mono">count == 3</span>, room now), and puts item 6. Each side sleeps exactly when it can’t make progress.',
+     run:async c=>{ await line_(c,v.CP,0,'var(--llm-soft)'); await take(c); await line_(c,v.CP,3,'var(--ok-soft)',350); hlLine(v.CP,-1); v.wq.textContent=''; v.ps.textContent='woken'; v.ps.setAttribute('fill','var(--ok)'); fill(v.P.c,'var(--mem-soft)'); v.cs.textContent='consumed item 2';
+       await line_(c,v.PP,1,'var(--ok-soft)'); await put(c); hlLine(v.PP,-1); v.ps.textContent='put item 6'; v.ps.setAttribute('fill','var(--ink)'); }},
+    {cap:'Why <span class="mono">while</span> and not <span class="mono">if</span>? Between the signal and the moment a sleeper gets the mutex back, <b>another thread may run first</b>: with two consumers, the second can grab the only item. Wake-ups can also be <b>spurious</b>. So after waking, always check the condition again.',
+     run:async c=>{ hlLine(v.PP,1,'var(--warn-soft)'); hlLine(v.CP,1,'var(--warn-soft)');
+       formula(String.raw`\textbf{if}\ (\text{empty})\ \texttt{wait}\ \Rightarrow\ \text{may take from an empty queue} \qquad \textbf{while}\ (\text{empty})\ \texttt{wait}\ \Rightarrow\ \text{always safe}`); }},
+  ];
+  return Stepper('cv',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   4 · DEADLOCK
+   ====================================================================== */
+demos.dl=(()=>{ const svg=$('#dl-svg'); const v={}; const formula=fmla('dl-f');
+  const POS={A:[300,80],B:[540,80],T1:[170,215],T2:[650,215]};
+  const COND=[['Mutual exclusion','a lock has one holder at a time'],['Hold and wait','T1 holds A while it waits for B'],['No preemption','nobody can take A away from T1'],['Circular wait','T1 → T2 → T1: a cycle']];
+  function build(){ svg.innerHTML=''; arrowDef(svg,'dlok','var(--ok)'); arrowDef(svg,'dlbad','var(--bad)'); const g=S('g',{},svg);
+    v.E=S('g',{},g); v.N={};
+    for(const r of ['A','B']) v.N[r]=bnode(g,...POS[r],'lock '+r,{w:120,h:40,size:14,fill:'var(--data-soft)',stroke:'var(--data)'});
+    for(const t of ['T1','T2']) v.N[t]=node(g,...POS[t],t,{r:30,size:16,fill:t==='T1'?'var(--mem-soft)':'var(--llm-soft)',stroke:t==='T1'?'var(--mem)':'var(--llm)'});
+    v.code={T1:label(g,170,272,'lock(A); lock(B); …',{anchor:'middle',size:13,weight:700,fill:'var(--ink)'}),T2:label(g,650,272,'lock(B); lock(A); …',{anchor:'middle',size:13,weight:700,fill:'var(--ink)'})};
+    v.st={T1:label(g,170,294,'',{anchor:'middle',size:12,weight:700,fill:'var(--ink)'}),T2:label(g,650,294,'',{anchor:'middle',size:12,weight:700,fill:'var(--ink)'})};
+    label(g,24,336,'green arrow: lock → its holder    red dashed arrow: thread → the lock it waits for',{size:11}); v.msg=label(g,24,364,'',{size:13.5,weight:800,fill:'var(--bad)'});
+    label(g,770,26,'FOUR CONDITIONS',{fill:'var(--ink)',weight:700,ls:'.05em',size:11}); label(g,770,42,'deadlock needs all four',{size:10.5});
+    v.cond=COND.map(([n,d],k)=>{ const y=62+k*62; const b=box(g,770,y,22,22,{rx:5,fill:'var(--surface)',stroke:'var(--line)',sw:1.5}); const m=label(g,781,y+16,'',{anchor:'middle',size:14,weight:800,fill:'#fff'}); const t=label(g,802,y+16,`${k+1}. ${n}`,{size:12.5,weight:700,fill:'var(--muted)'}); label(g,802,y+34,d,{size:10}); return {b,m,t}; });
+    v.hold={}; v.want={}; }
+  function endpoint(a,b){ const [x1,y1]=POS[a],[x2,y2]=POS[b]; const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy); const off=k=>k[0]==='T'?34:Math.min(62/Math.abs(dx/L||1e-9),22/Math.abs(dy/L||1e-9))+4; return [x1+dx/L*off(a),y1+dy/L*off(a),x2-dx/L*off(b),y2-dy/L*off(b)]; }
+  function edges(cycle){ v.E.innerHTML=''; for(const r in v.hold){ const t=v.hold[r]; if(!t) continue; const [a,b,c2,d]=endpoint(r,t); line(v.E,a,b,c2,d,{col:'var(--ok)',w:cycle?3.5:2.5,arrow:'dlok'}); }
+    for(const t in v.want){ const r=v.want[t]; if(!r) continue; const [a,b,c2,d]=endpoint(t,r); line(v.E,a,b,c2,d,{col:'var(--bad)',w:cycle?3.5:2.5,dash:'7 5',arrow:'dlbad'}); } }
+  function setCond(k,state){ const C=v.cond[k]; fill(C.b,state==='on'?'var(--bad)':state==='off'?'var(--ok)':'var(--surface)',state?'none':'var(--line)'); C.m.textContent=state==='on'?'✓':state==='off'?'✗':''; C.t.setAttribute('fill',state?'var(--ink)':'var(--muted)'); }
+  const st=(t,s,col)=>{ v.st[t].textContent=s; v.st[t].setAttribute('fill',col||'var(--ink)'); };
+  async function deadlock(c){ v.hold={A:'T1'}; edges(); st('T1','holds A'); await c.wait(500); v.hold.B='T2'; edges(); st('T2','holds B'); await c.wait(600);
+    v.want.T1='B'; edges(); st('T1','holds A, waits for B','var(--bad)'); await c.wait(600); v.want.T2='A'; edges(true); st('T2','holds B, waits for A','var(--bad)'); }
+  const steps=[
+    {cap:'Two threads each need two locks. T1 takes A then B; T2 takes B then A. Run them one after the other and nothing goes wrong.',
+     run:async c=>{ formula(''); }},
+    {cap:'But run them at the same time: T1 locks A, and before it gets further, T2 locks B. So far each holds one lock.',
+     run:async c=>{ v.hold={A:'T1'}; edges(); st('T1','holds A'); await c.wait(500); v.hold.B='T2'; edges(); st('T2','holds B'); }},
+    {cap:'T1 now asks for B, which T2 holds: T1 waits. T2 asks for A, which T1 holds: T2 waits. Follow the arrows: T1 → B → T2 → A → T1, a <b>cycle</b>. Neither can continue, and neither will ever release. That is a <b>deadlock</b>.',
+     run:async c=>{ v.want.T1='B'; edges(); st('T1','holds A, waits for B','var(--bad)'); await c.wait(600); v.want.T2='A'; edges(true); st('T2','holds B, waits for A','var(--bad)'); v.msg.textContent='deadlock: both wait forever'; }},
+    {cap:'Deadlock happens only if <b>all four</b> Coffman conditions hold: locks are exclusive, a thread holds one lock while waiting for another, locks can’t be taken away, and the waiting forms a cycle. Remove any one and deadlock becomes impossible.',
+     run:async c=>{ for(let k=0;k<4;k++){ setCond(k,'on'); await c.wait(450); } }},
+    {cap:'The usual fix in code: a <b>global lock order</b>. If every thread takes A before B, T2 waits for A <b>while holding nothing</b>, T1 finishes and releases both, then T2 runs. No cycle can form, so condition 4 is broken. Databases order page latches this way (top-down, left to right).',
+     run:async c=>{ v.msg.textContent=''; v.hold={}; v.want={}; edges(); v.code.T2.textContent='lock(A); lock(B); …'; v.code.T2.setAttribute('fill','var(--ok)'); st('T1',''); st('T2','');
+       for(let k=0;k<3;k++) setCond(k,'on'); setCond(3,'off');
+       v.hold.A='T1'; edges(); st('T1','holds A'); await c.wait(450); v.want.T2='A'; edges(); st('T2','waits for A, holds nothing','var(--bad)'); await c.wait(500);
+       v.hold.B='T1'; edges(); st('T1','holds A and B'); await c.wait(500); v.hold={}; edges(); st('T1','done, released both','var(--ok)'); await c.wait(450);
+       v.want={}; v.hold={A:'T2'}; edges(); await c.wait(300); v.hold.B='T2'; edges(); st('T2','holds A and B','var(--ok)'); v.msg.textContent='same order everywhere: no cycle, no deadlock'; v.msg.setAttribute('fill','var(--ok)'); }},
+    {cap:'Transactions can’t always agree on an order: they lock whatever rows their queries touch. So a database <b>detects</b> deadlocks instead. The lock manager keeps a <b>wait-for graph</b> between transactions, looks for cycles, and aborts a <b>victim</b> (for example the one that did least work). Its locks are released and the other transaction continues; the victim is retried.',
+     run:async c=>{ v.msg.textContent=''; v.msg.setAttribute('fill','var(--bad)'); v.code.T1.textContent='transaction T1'; v.code.T2.textContent='transaction T2'; v.code.T2.setAttribute('fill','var(--ink)'); for(let k=0;k<4;k++) setCond(k,'on');
+       v.hold={}; v.want={}; await deadlock(c); v.msg.textContent='lock manager finds the cycle T1 → T2 → T1'; await c.wait(900);
+       setCond(2,'off'); fill(v.N.T2.c,'var(--bad-soft)','var(--bad)'); st('T2','aborted, will retry','var(--bad)'); v.want.T2=null; v.hold.B=null; edges(); await c.wait(600);
+       v.want.T1=null; v.hold.B='T1'; edges(); st('T1','holds A and B, continues','var(--ok)'); v.msg.textContent='breaking "no preemption": the victim’s locks are taken away'; }},
+  ];
+  return Stepper('dl',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   5 · COMPARE-AND-SWAP
+   ====================================================================== */
+demos.cs=(()=>{ const svg=$('#cs-svg'); const v={}; const formula=fmla('cs-f');
+  const TX={A:30,B:640}, TC={A:'var(--mem)',B:'var(--llm)'};
+  const SLOT={A:0,B:1,C:2}, NX=n=>200+SLOT[n]*140, NY=258;
+  function build(){ svg.innerHTML=''; arrowDef(svg,'csa','var(--muted)'); arrowDef(svg,'csb','var(--bad)'); const g=v.g=S('g',{},svg);
+    label(g,500,22,'SHARED',{anchor:'middle',fill:'var(--data)',weight:700,ls:'.05em',size:11});
+    box(g,430,30,140,66,{rx:10,fill:'var(--data-soft)',stroke:'var(--data)',sw:2}); label(g,500,50,'value',{anchor:'middle',size:11.5,weight:600}); v.memT=label(g,500,86,'5',{anchor:'middle',size:28,weight:800,fill:'var(--ink)'}); v.mem=5;
+    label(g,500,118,'do { old = value; new = old + 1 }',{anchor:'middle',size:11.5,weight:600,fill:'var(--ink)'}); label(g,500,136,'while (!CAS(&value, old, new))',{anchor:'middle',size:11.5,weight:700,fill:'var(--cpu)'});
+    v.ot={}; v.st={}; for(const t of ['A','B']){ const x=TX[t]; box(g,x,24,330,124,{rx:10,fill:'var(--surface)',stroke:TC[t],sw:1.6}); label(g,x+14,44,'THREAD '+t,{fill:TC[t],weight:700,ls:'.05em',size:11});
+      v.ot[t]=label(g,x+16,82,'old = ?    new = ?',{size:15,weight:700,fill:'var(--ink)'}); v.st[t]=label(g,x+16,116,'',{size:12,weight:700,fill:'var(--ink)'}); }
+    v.o={A:{},B:{}};
+    S('path',{d:'M20 176 H980',stroke:'var(--line)','stroke-width':1.2,fill:'none'},g);
+    label(g,30,200,'LOCK-FREE STACK · pop:  old = head;  next = old.next;  CAS(head, old, next)',{fill:'var(--ink)',weight:700,ls:'.02em',size:11});
+    v.stk=S('g',{},g);
+    box(g,30,300,440,88,{rx:10,fill:'var(--surface)',stroke:'var(--mem)',sw:1.4}); label(g,44,320,'THREAD T1',{fill:'var(--mem)',weight:700,ls:'.05em',size:11}); v.t1=[label(g,44,344,'',{size:12.5,weight:600,fill:'var(--ink)'}),label(g,44,368,'',{size:12.5,weight:700,fill:'var(--ink)'})];
+    box(g,500,300,470,88,{rx:10,fill:'var(--surface)',stroke:'var(--llm)',sw:1.4}); label(g,514,320,'THREAD T2',{fill:'var(--llm)',weight:700,ls:'.05em',size:11}); v.t2=[0,1,2].map(i=>label(g,514,340+i*18,'',{size:12,weight:600,fill:'var(--ink)'}));
+    stack({list:['A','B','C']}); }
+  function stack(o){ const g=v.stk; g.innerHTML=''; v.S=o; const list=o.list, freed=o.freed||[], head=o.head||list[0];
+    box(g,30,NY-22,96,44,{rx:8,fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.8}); label(g,78,NY+(o.ver?-2:5),'head',{anchor:'middle',size:13,weight:700,fill:'var(--ink)'}); if(o.ver) label(g,78,NY+14,'version '+o.ver,{anchor:'middle',size:10,weight:700,fill:'var(--cpu)'});
+    for(const n of ['A','B','C']){ const on=list.includes(n), fr=freed.includes(n); if(!on&&!fr) continue; const r=box(g,NX(n)-40,NY-22,80,44,{rx:8,fill:fr?'var(--bad-soft)':'var(--data-soft)',stroke:fr?'var(--bad)':'var(--data)',sw:1.8}); if(fr) r.setAttribute('stroke-dasharray','5 4');
+      label(g,NX(n),NY+(fr?-1:5),n,{anchor:'middle',size:15,weight:800,fill:'var(--ink)'}); if(fr) label(g,NX(n),NY+15,'freed',{anchor:'middle',size:10,weight:700,fill:'var(--bad)'}); }
+    const arc=(x1,x2,col,mk)=>{ const d=x2-x1; S('path',{d:d>150?`M${x1} ${NY-14} C${x1+30} ${NY-58}, ${x2-30} ${NY-58}, ${x2-2} ${NY-14}`:`M${x1} ${NY} L${x2-4} ${NY}`,stroke:col,'stroke-width':2,fill:'none','marker-end':`url(#${mk})`},g); };
+    if(head){ const bad=freed.includes(head); arc(126,NX(head)-40,bad?'var(--bad)':'var(--muted)',bad?'csb':'csa'); }
+    for(let i=0;i<list.length-1;i++) arc(NX(list[i])+40,NX(list[i+1])-40,'var(--muted)','csa');
+    if(o.note) label(g,NX('C')+70,NY+5,o.note,{size:12,weight:700,fill:o.noteCol||'var(--ink)'}); }
+  const PP=t=>[TX[t]+165,80];
+  async function read(c,t){ await chipFly(c,v.g,'value = '+v.mem,[[500,70],PP(t)],TC[t],480); v.o[t]={old:v.mem}; v.ot[t].textContent=`old = ${v.mem}    new = ?`; }
+  async function comp(c,t){ v.o[t].nw=v.o[t].old+1; v.ot[t].textContent=`old = ${v.o[t].old}    new = ${v.o[t].nw}`; await c.wait(300); }
+  async function cas(c,t){ const o=v.o[t]; await chipFly(c,v.g,`CAS(${o.old} → ${o.nw})`,[PP(t),[500,70]],TC[t],480);
+    if(v.mem===o.old){ v.mem=o.nw; v.memT.textContent=String(v.mem); v.st[t].textContent='✓ value was still '+o.old+': swapped'; v.st[t].setAttribute('fill','var(--ok)'); return true; }
+    v.st[t].textContent=`✗ value is ${v.mem}, not ${o.old}: retry`; v.st[t].setAttribute('fill','var(--bad)'); await c.wait(500); return false; }
+  const t1=(a,b,col)=>{ v.t1[0].textContent=a; v.t1[1].textContent=b||''; v.t1[1].setAttribute('fill',col||'var(--ink)'); };
+  const t2=(i,s)=>{ v.t2[i].textContent=s; };
+  const clearT2=()=>v.t2.forEach(l=>l.textContent='');
+  const steps=[
+    {cap:'Hardware gives one instruction that reads, compares and writes <b>atomically</b>: <span class="mono">CAS(addr, expected, new)</span> stores <span class="mono">new</span> only if the value is still <span class="mono">expected</span>, and reports whether it did. To increment: read the value, compute +1, then CAS. Alone, thread A succeeds at once.',
+     run:async c=>{ formula(String.raw`\texttt{CAS}(a, e, n):\;\; \textbf{atomically}\;\; \textbf{if}\ {*a} = e\ \textbf{then}\ {*a} \leftarrow n;\ \text{return true}\;\; \textbf{else}\ \text{return false}`); await read(c,'A'); await comp(c,'A'); await cas(c,'A'); }},
+    {cap:'Contention: A and B both read 6 and both compute 7. A’s CAS goes first and succeeds. B’s CAS expected 6 but finds 7, so it <b>fails</b> instead of overwriting: B re-reads 7, computes 8, and succeeds. No update is lost, and nobody ever held a lock. (For a plain counter, <span class="mono">fetch_add</span> does this in one instruction.)',
+     run:async c=>{ formula(''); v.st.A.textContent=''; v.st.B.textContent=''; await Promise.all([read(c,'A'),read(c,'B')]); await Promise.all([comp(c,'A'),comp(c,'B')]); await cas(c,'A'); await cas(c,'B');
+       await read(c,'B'); await comp(c,'B'); await cas(c,'B'); }},
+    {cap:'The same trick builds whole <b>lock-free</b> structures. To pop from a linked stack: read <span class="mono">head</span> (A) and its successor (B), then <span class="mono">CAS(head, A, B)</span>. If someone else changed <span class="mono">head</span> meanwhile, the CAS fails and T1 retries. Here it succeeds and returns A.',
+     run:async c=>{ formula(''); clearT2(); stack({list:['A','B','C']}); t1('old = head = A,  next = A.next = B'); await c.wait(700); t1('old = A,  next = B','CAS(head, A, B) ✓   popped A','var(--ok)'); stack({list:['B','C']}); }},
+    {cap:'The <b>ABA problem</b>. T1 reads <span class="mono">head = A</span>, <span class="mono">next = B</span>, and is paused. Meanwhile T2 pops A, pops B (and frees B), then pushes A back. T1 wakes: head is A again, so its CAS <b>succeeds</b>, and installs B, a node that no longer exists. The value looked unchanged; the structure was not.',
+     run:async c=>{ formula(''); clearT2(); stack({list:['A','B','C']}); t1('old = head = A,  next = B','… paused by the scheduler','var(--muted)'); await c.wait(800);
+       t2(0,'pop A  →  head = B'); stack({list:['B','C']}); await c.wait(650); t2(1,'pop B  →  head = C, B is freed'); stack({list:['C'],freed:['B']}); await c.wait(650); t2(2,'push A →  head = A → C'); stack({list:['A','C'],freed:['B']}); await c.wait(800);
+       t1('resumes: CAS(head, A, B): head is A, so ✓','head now points to freed memory ✗','var(--bad)'); stack({list:['C'],freed:['B'],head:'B',note:'A → C was lost too',noteCol:'var(--bad)'}); }},
+    {cap:'Fix: pair the pointer with a <b>version</b> that every change increments, and CAS both together. T1 read (A, version 1); after T2’s three changes head is (A, version 4), so T1’s CAS fails and it retries correctly. Real systems also delay freeing memory until no thread can still hold a pointer to it (<b>hazard pointers</b>, <b>epochs</b>).',
+     run:async c=>{ clearT2(); stack({list:['A','B','C'],ver:1}); t1('old = (A, version 1),  next = B','… paused','var(--muted)'); await c.wait(700);
+       t2(0,'pop A   →  version 2'); stack({list:['B','C'],ver:2}); await c.wait(500); t2(1,'pop B   →  version 3, B freed'); stack({list:['C'],freed:['B'],ver:3}); await c.wait(500); t2(2,'push A  →  version 4'); stack({list:['A','C'],freed:['B'],ver:4}); await c.wait(700);
+       t1('CAS expects (A, 1), finds (A, 4): ✗ retry','re-read: old = (A, 4), next = C  →  CAS ✓','var(--ok)'); await c.wait(500); stack({list:['C'],freed:['B'],ver:5});
+       formula(String.raw`\texttt{CAS}(\text{head},\ (A, 1),\ (B, 2)) \;\text{fails, because head} = (A, 4) \neq (A, 1)`); }},
+  ];
+  return Stepper('cs',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   6 · MEMORY ORDERING
+   ====================================================================== */
+demos.mo=(()=>{ const svg=$('#mo-svg'); let v={}; const formula=fmla('mo-f');
+  const CX={1:30,2:630}, CC={1:'var(--mem)',2:'var(--llm)'};
+  const PROG={sb:[['x = 1','r1 = y'],['y = 1','r2 = x']],fence:[['x = 1','fence','r1 = y'],['y = 1','fence','r2 = x']],
+    mp:[['data = 42','flag = 1'],['while (flag == 0) {}','r = data']],ra:[['data = 42','store_release(flag, 1)'],['while (load_acquire(flag) == 0) {}','r = data']]};
+  function build(mode){ svg.innerHTML=''; v={buf:{1:[],2:[]},mem:{},mode}; const g=v.g=S('g',{},svg); const P=PROG[mode];
+    for(const k of [1,2]){ const x=CX[k]; v['P'+k]=codePanel(g,x,14,340,`CORE ${k} · program`,P[k-1],CC[k],{h:150,size:12.5}); v['r'+k]=label(g,x+16,152,'',{size:14,weight:800,fill:'var(--ink)'});
+      label(g,x+30,190,`STORE BUFFER · private to core ${k}`,{fill:CC[k],weight:700,ls:'.04em',size:10.5}); box(g,x+30,198,280,40,{rx:8,fill:'var(--sunk)',stroke:CC[k],sw:1.4}); v['b'+k]=label(g,x+170,223,'empty',{anchor:'middle',size:13,weight:700,fill:'var(--muted)'}); }
+    box(g,300,278,400,92,{rx:10,fill:'var(--data-soft)',stroke:'var(--data)',sw:2}); label(g,500,298,'MEMORY · what every core reads',{anchor:'middle',fill:'var(--data)',weight:700,ls:'.04em',size:10.5});
+    const vars=mode==='mp'||mode==='ra'?['data','flag']:['x','y']; v.vars=vars; v.cell={}; vars.forEach((n,i)=>{ v.mem[n]=0; v.cell[n]=label(g,i?600:400,345,`${n} = 0`,{anchor:'middle',size:20,weight:800,fill:'var(--ink)'}); }); }
+  const MX=n=>v.vars.indexOf(n)?600:400;
+  function bufT(k){ const b=v.buf[k]; v['b'+k].textContent=b.length?b.map(e=>`${e[0]} = ${e[1]}`).join('   ·   '):'empty'; v['b'+k].setAttribute('fill',b.length?'var(--ink)':'var(--muted)'); }
+  async function write(c,k,n,val,line){ hlLine(v['P'+k],line,'var(--cpu-soft)'); await chipFly(c,v.g,`${n} = ${val}`,[[CX[k]+170,70+line*24],[CX[k]+170,218]],CC[k],450); v.buf[k].push([n,val]); bufT(k); await c.wait(200); }
+  async function drain(c,k,which){ const b=v.buf[k]; const idx=which?b.findIndex(e=>e[0]===which):0; if(idx<0) return; const [n,val]=b.splice(idx,1)[0]; bufT(k);
+    await chipFly(c,v.g,`${n} = ${val}`,[[CX[k]+170,218],[MX(n),340]],CC[k],450); v.mem[n]=val; v.cell[n].textContent=`${n} = ${val}`; fill(v.cell[n],'var(--cpu)'); await c.wait(250); fill(v.cell[n],'var(--ink)'); }
+  async function read(c,k,n,line,into){ hlLine(v['P'+k],line,'var(--cpu-soft)'); const val=v.mem[n]; await chipFly(c,v.g,`${n} = ${val}`,[[MX(n),340],[CX[k]+170,70+line*24]],'var(--data)',450); if(into) { v['r'+k].textContent=`${into} = ${val}`; } await c.wait(200); return val; }
+  const res=(k,ok)=>v['r'+k].setAttribute('fill',ok?'var(--ok)':'var(--bad)');
+  const steps=[
+    {cap:'Two cores, two shared variables, both 0. Core 1 sets <span class="mono">x</span> then reads <span class="mono">y</span>; core 2 sets <span class="mono">y</span> then reads <span class="mono">x</span>. In <b>any</b> interleaving of these four lines, some write comes before the other core’s read, so at least one of <span class="mono">r1</span>, <span class="mono">r2</span> should be 1. Can both be 0?',
+     run:async c=>{ build('sb'); formula(String.raw`\text{sequential consistency:}\quad r_1 = 0 \wedge r_2 = 0 \;\text{ is impossible}`); }},
+    {cap:'Yes, on every x86 and ARM machine. A write first goes into the core’s private <b>store buffer</b>, so the core need not wait for the cache. The core then runs ahead: its read goes to memory and finds the <b>old</b> value. Both cores do this, then the buffers drain. Result: <span class="mono">r1 = r2 = 0</span>.',
+     run:async c=>{ build('sb'); formula(''); await Promise.all([write(c,1,'x',1,0),write(c,2,'y',1,0)]); const a=read(c,1,'y',1,'r1'), b=read(c,2,'x',1,'r2'); await Promise.all([a,b]); res(1,false); res(2,false);
+       await Promise.all([drain(c,1),drain(c,2)]); [1,2].forEach(k=>hlLine(v['P'+k],-1)); formula(String.raw`r_1 = 0,\;\; r_2 = 0 \quad\text{observed: each write was overtaken by the later read}`); }},
+    {cap:'A <b>fence</b> (x86 <span class="mono">mfence</span>, or C++ <span class="mono">seq_cst</span> atomics) forbids that: the core waits until its store buffer has drained before it reads. Now at least one core sees the other’s write. Fences cost tens of cycles, which is why the hardware doesn’t do this by default.',
+     run:async c=>{ build('fence'); formula(''); await Promise.all([write(c,1,'x',1,0),write(c,2,'y',1,0)]);
+       await Promise.all([(async()=>{ hlLine(v.P1,1,'var(--warn-soft)'); await drain(c,1); })(),(async()=>{ hlLine(v.P2,1,'var(--warn-soft)'); await drain(c,2); })()]);
+       await Promise.all([read(c,1,'y',2,'r1'),read(c,2,'x',2,'r2')]); res(1,true); res(2,true); [1,2].forEach(k=>hlLine(v['P'+k],-1)); }},
+    {cap:'The common real bug: <b>publishing data with a flag</b>. Core 1 writes the data, then sets a flag. On ARM and POWER the buffer may drain the flag <b>first</b> (and compilers may reorder plain writes too). Core 2 sees the flag, reads the data, and gets 0.',
+     run:async c=>{ build('mp'); formula(''); await write(c,1,'data',42,0); await write(c,1,'flag',1,1); await drain(c,1,'flag');
+       await read(c,2,'flag',0); hlLine(v.P2,0,'var(--ok-soft)'); await read(c,2,'data',1,'r'); res(2,false); await drain(c,1,'data'); hlLine(v.P1,-1); }},
+    {cap:'<b>Release</b> and <b>acquire</b> fix it cheaply. A store-release makes every earlier write visible <b>before</b> the flag; a load-acquire makes every later read happen <b>after</b> it. Locks do exactly this inside <span class="mono">unlock</span> and <span class="mono">lock</span>, which is why code that uses locks never sees these effects.',
+     run:async c=>{ build('ra'); await write(c,1,'data',42,0); await write(c,1,'flag',1,1); await drain(c,1,'data'); await drain(c,1,'flag');
+       await read(c,2,'flag',0); hlLine(v.P2,0,'var(--ok-soft)'); await read(c,2,'data',1,'r'); res(2,true); hlLine(v.P1,-1);
+       formula(String.raw`\text{writes before a release} \;\xrightarrow{\text{visible before}}\; \text{the release} \;\xrightarrow{\text{read by}}\; \text{an acquire} \;\xrightarrow{\text{happens before}}\; \text{reads after it}`); }},
+  ];
+  return Stepper('mo',steps,()=>{ build('sb'); formula(''); }); })();
+
+/* ======================================================================
+   7 · AMDAHL
+   ====================================================================== */
+demos.am=(()=>{ const svg=$('#am-svg');
+  const X=n=>560+(n-1)/63*400, Y=s=>290-s/64*256, W=340, BX=110;
+  const Sx=(p,n)=>1/((1-p)+p/n);
+  function draw(){ const p=+$('#am-p').value/100, n=+$('#am-n').value; $('#am-pv').textContent=p.toFixed(2); $('#am-nv').textContent=n;
+    svg.innerHTML=''; const g=S('g',{},svg); const s=(1-p)*W;
+    label(g,30,22,'RUN TIME',{fill:'var(--ink)',weight:700,ls:'.05em',size:11});
+    label(g,30,58,'1 core',{size:12,weight:700,fill:'var(--ink)'}); box(g,BX,40,s,26,{rx:4,fill:'var(--bad)',stroke:'none'}); box(g,BX+s,40,W-s,26,{rx:4,fill:'var(--cpu)',stroke:'none'});
+    if(s>44) label(g,BX+s/2,58,'serial',{anchor:'middle',size:10.5,weight:700,fill:'#fff'}); label(g,BX+s+(W-s)/2,58,'parallel part',{anchor:'middle',size:10.5,weight:700,fill:'#fff'});
+    const lanes=Math.min(n,16), lh=Math.min(16,112/lanes), y0=96;
+    label(g,30,y0+12,`${n} core${n>1?'s':''}`,{size:12,weight:700,fill:'var(--ink)'}); if(n>16) label(g,30,y0+28,'(16 shown)',{size:10});
+    for(let i=0;i<lanes;i++){ const y=y0+i*lh; if(i===0) box(g,BX,y,s,lh-2,{rx:2,fill:'var(--bad)',stroke:'none'}); else box(g,BX,y,s,lh-2,{rx:2,fill:'var(--sunk)',stroke:'none'}); box(g,BX+s,y,(W-s)/n,lh-2,{rx:2,fill:'var(--cpu)',stroke:'none'}); }
+    const tn=(1-p)+p/n, yb=y0+lanes*lh+8; S('path',{d:`M${BX} ${yb} H${BX+tn*W}`,stroke:'var(--ink)','stroke-width':2,fill:'none'},g); S('path',{d:`M${BX+tn*W} ${yb-5} V${yb+5}`,stroke:'var(--ink)','stroke-width':2},g);
+    label(g,BX,yb+20,`time = ${tn.toFixed(3)} of one core’s  →  speedup ${Sx(p,n).toFixed(2)}×`,{size:12.5,weight:700,fill:'var(--ink)'});
+    if(n>1) label(g,BX,yb+38,'grey: cores idle while the serial part runs',{size:10.5});
+    // chart
+    label(g,560,22,'SPEEDUP vs CORES',{fill:'var(--ink)',weight:700,ls:'.05em',size:11});
+    S('path',{d:`M${X(1)} ${Y(64)} V${Y(0)} H${X(64)}`,stroke:'var(--line)','stroke-width':1.5,fill:'none'},g);
+    [1,16,32,48,64].forEach(k=>label(g,X(k),Y(0)+15,String(k),{anchor:'middle',size:10})); [0,16,32,48,64].forEach(k=>label(g,X(1)-8,Y(k)+4,String(k),{anchor:'end',size:10}));
+    label(g,X(64),Y(0)+30,'cores n',{anchor:'end',size:10.5});
+    S('path',{d:`M${X(1)} ${Y(1)} L${X(64)} ${Y(64)}`,stroke:'var(--muted)','stroke-width':1.2,'stroke-dasharray':'4 4',fill:'none'},g); label(g,X(58),Y(64)+4,'ideal',{anchor:'end',size:10.5});
+    const curve=(pp,col,w,op)=>{ const d=[]; for(let k=1;k<=64;k++) d.push(`${k>1?'L':'M'}${X(k).toFixed(1)} ${Y(Sx(pp,k)).toFixed(1)}`); S('path',{d:d.join(' '),stroke:col,'stroke-width':w,fill:'none',opacity:op},g); };
+    let ly=1e9; [.5,.75,.9,.95,.99].forEach(pp=>{ if(Math.abs(pp-p)<.001) return; curve(pp,'var(--muted)',1.2,.5); let y=Y(Sx(pp,64))+4; if(y>ly-11) y=ly-11; ly=y; label(g,X(64)+4,y,'p='+pp,{size:9.5,fill:'var(--muted)'}); });
+    curve(p,'var(--cpu)',3.2,1); const lim=1/(1-p);
+    if(lim<=64){ S('path',{d:`M${X(1)} ${Y(lim)} H${X(64)}`,stroke:'var(--bad)','stroke-width':1.3,'stroke-dasharray':'6 4',fill:'none'},g); label(g,X(64),Y(lim)-6,`limit 1/(1−p) = ${lim.toFixed(1)}×`,{anchor:'end',size:10.5,weight:700,fill:'var(--bad)'}); }
+    S('circle',{cx:X(n),cy:Y(Sx(p,n)),r:6.5,fill:'var(--ink)'},g); label(g,X(n)+10,Y(Sx(p,n))+18,`${Sx(p,n).toFixed(1)}×`,{size:12,weight:700,fill:'var(--ink)'});
+    const S8=Sx(p,n), eff=S8/n;
+    $('#am-cap').innerHTML=`With <b>${Math.round((1-p)*100)}% serial</b> work and <b>${n} core${n>1?'s':''}</b>: speedup <b>${S8.toFixed(2)}×</b>, so each core is busy ${Math.round(eff*100)}% of the time. No number of cores can beat <b>${lim.toFixed(1)}×</b>: the serial part takes ${(1-p).toFixed(2)} of the original time no matter what. Doubling the cores from ${n} to ${2*n} would give ${Sx(p,2*n).toFixed(2)}×.`; }
+  $('#am-p').oninput=draw; $('#am-n').oninput=draw;
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>05 · Query optimization</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide" data-title="05 · Query optimization">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 05</b> · how a database engine works · weeks 2 and 7</div>
+  <h1>Query<br>optimization</h1>
+  <p class="lede">SQL says <i>what</i> to compute; the optimizer decides <i>how</i>. For one query there are often millions of plans, and the best can be a million times faster than the worst. This atlas follows the optimizer's work. It <b>rewrites</b> the query into a better shape, <b>estimates</b> how many rows each operator will produce, turns rows into a <b>cost</b>, and <b>searches</b> the space of join orders, bottom-up like System R or top-down like Cascades. Then it asks how good these estimates really are, and whether a learned component can steer the optimizer around its mistakes.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Ingredients</h3><p>Rewrite rules; cardinality estimation with histograms and the independence assumption; cost models.</p></div>
+    <div class="card"><h3>2 · Search</h3><p>Selinger's dynamic programming over join orders; left-deep vs bushy; Cascades' memo and top-down search.</p></div>
+    <div class="card"><h3>3 · Reality</h3><p>The Join Order Benchmark: estimation errors that grow with every join. Bao: a bandit that picks hint sets.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--cpu)"></i>operators, plans</span>
+    <span><i style="background:var(--data)"></i>true row counts</span>
+    <span><i style="background:var(--llm)"></i>estimates, models</span>
+    <span><i style="background:var(--disk)"></i>tables</span>
+    <span><i style="background:var(--ok)"></i>chosen, best</span>
+    <span><i style="background:var(--bad)"></i>rejected, error, regret</span>
+  </div>
+  <p class="lede" style="font-size:14px">Sources: Selinger et al., <i>Access Path Selection in a Relational Database Management System</i> (1979); Chaudhuri, <i>An Overview of Query Optimization in Relational Systems</i> (PODS 1998); Graefe, <i>The Cascades Framework for Query Optimization</i> (1995); Leis et al., <i>How Good Are Query Optimizers, Really?</i> (VLDB 2015); Marcus et al., <i>Bao: Making Learned Query Optimization Practical</i> (SIGMOD 2021); CMU 15-445 lectures 15–16. Builds on F7 (estimation), 01 (the optimizer step) and 04 (the operators being chosen).</p>
+</div>
+</section>
+
+<section class="slide" data-title="1 · Rewrites" data-demo="rw">
+<div class="in">
+  <div class="eyebrow"><b>05 · 1 Ingredients</b> · a plan tree rearranging</div>
+  <h2>Before any costing, rewrite the query into a shape that is never worse</h2>
+  <div class="panel">
+    <svg id="rw-svg" viewBox="0 0 1000 390" role="img" aria-label="A plan tree rearranging under rewrite rules: predicate pushdown, turning a product into a join, and unnesting a subquery into a semi-join"></svg>
+    <div class="formula" id="rw-f" hidden></div>
+    <p class="cap" id="rw-cap"></p>
+    <div class="ctrls"><button class="btn" id="rw-prev">← Previous</button><button class="btn" id="rw-next">Next →</button><button class="btn" id="rw-auto">▶ Auto</button><button class="btn" id="rw-re">↺ Replay step</button><span class="cnt" id="rw-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>The <b>canonical plan</b> = product of all tables + one big selection: correct but huge.</li><li><b>Predicate pushdown</b>: split the WHERE at ANDs, filter each table as early as possible.</li><li><b>Selection over a product</b> with an equality = a <b>join</b>; <b>unnesting</b> turns EXISTS into a <b>semi-join</b> ⋉.</li><li><b>Commutativity</b> and <b>associativity</b> don't improve a plan; they create the <b>search space</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="2 · Cardinality estimation" data-demo="ce">
+<div class="in">
+  <div class="eyebrow"><b>05 · 1 Ingredients</b> · estimate vs truth</div>
+  <h2>Estimate row counts from small summaries, and assume what you can't store</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:220px"><label>histogram buckets <output id="ce-bv">8</output></label><input type="range" id="ce-b" min="1" max="30" value="8"></div>
+    <div class="ctl" style="max-width:220px"><label>predicate: price &lt; <output id="ce-xv">80</output></label><input type="range" id="ce-x" min="5" max="400" value="80"></div>
+    <button class="btn" id="ce-t">equi-width</button>
+    <div class="ctl" style="max-width:240px"><label>correlation city ↔ province <output id="ce-rv">1.0</output></label><input type="range" id="ce-r" min="0" max="100" value="100"></div>
+  </div>
+  <div class="panel">
+    <svg id="ce-svg" viewBox="0 0 1000 330" role="img" aria-label="A skewed price column with a histogram overlay and a range predicate, beside estimate and truth for two correlated predicates"></svg>
+    <div class="formula" id="ce-f"></div>
+    <p class="cap" id="ce-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Statistics per column: <b>histograms</b>, distinct counts, most common values.</li><li>Histogram estimate assumes values are <b>uniform inside a bucket</b>; <b>equi-depth</b> buckets handle skew better.</li><li><b>q-error</b> = max(estimate/truth, truth/estimate).</li><li><b>Independence</b>: <span data-tex='\text{sel}(p_1 \wedge p_2) = \text{sel}(p_1)\,\text{sel}(p_2)'></span>; correlated columns → <b>underestimate</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="3 · Cost models" data-demo="cm">
+<div class="in">
+  <div class="eyebrow"><b>05 · 1 Ingredients</b> · cost bars per plan</div>
+  <h2>Cost turns estimated rows into page reads and CPU work, and picks the cheapest plan</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:260px"><label>true selectivity <output id="cm-sv"></output></label><input type="range" id="cm-s" min="-50" max="0" value="-25"></div>
+    <div class="ctl" style="max-width:240px"><label>random_page_cost <output id="cm-rv">4</output></label><input type="range" id="cm-r" min="1" max="40" value="4"></div>
+    <div class="ctl" style="max-width:260px"><label>estimation error <output id="cm-ev">exact</output></label><input type="range" id="cm-e" min="-20" max="20" value="0"></div>
+  </div>
+  <div class="panel">
+    <svg id="cm-svg" viewBox="0 0 1000 320" role="img" aria-label="Cost of a sequential scan, an index scan and a clustered index scan as selectivity changes, with the plan chosen from the estimate and the plan that is truly best"></svg>
+    <div class="formula" id="cm-f"></div>
+    <p class="cap" id="cm-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Cost</b> = weighted pages read + tuples processed, computed from <b>estimated</b> rows.</li><li><b>Seq scan</b>: all pages, sequential. <b>Index scan</b>: one <b>random page</b> per row. <b>Bitmap scan</b>: pages in file order.</li><li><b>random_page_cost</b> moves the crossover; lower it on SSDs.</li><li>A wrong <b>estimate</b> picks the wrong plan even with a perfect cost model.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="4 · Join ordering: Selinger's DP" data-demo="dp">
+<div class="in">
+  <div class="eyebrow"><b>05 · 2 Search</b> · DP table filling in</div>
+  <h2>Find the best plan for every subset of tables, from small subsets to large</h2>
+  <div class="panel">
+    <svg id="dp-svg" viewBox="0 0 1000 390" role="img" aria-label="A join graph of four tables and the dynamic-programming table filling level by level, ending with a bushy plan that left-deep search misses"></svg>
+    <div class="formula" id="dp-f" hidden></div>
+    <p class="cap" id="dp-cap"></p>
+    <div class="ctrls"><button class="btn" id="dp-prev">← Previous</button><button class="btn" id="dp-next">Next →</button><button class="btn" id="dp-auto">▶ Auto</button><button class="btn" id="dp-re">↺ Replay step</button><span class="cnt" id="dp-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Selinger DP</b>: best plan per <b>subset of tables</b>, built level by level from single tables.</li><li>Keep one plan per subset (plus <b>interesting orders</b>); <b>optimal substructure</b> makes this safe.</li><li>System R: <b>left-deep</b> plans, <b>no cross products</b>.</li><li><b>Bushy</b> plans can win, e.g. (A⋈B)⋈(C⋈D). DP ≈ <span data-tex='3^n'></span> work vs <span data-tex='n!'></span> orders.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="5 · Top-down search: Cascades" data-demo="cs">
+<div class="in">
+  <div class="eyebrow"><b>05 · 2 Search</b> · memo groups expanding</div>
+  <h2>A memo of equivalent expressions, explored by rules, optimized from the top down</h2>
+  <div class="panel">
+    <svg id="cs-svg" viewBox="0 0 1000 390" role="img" aria-label="A Cascades memo: groups of equivalent expressions growing under transformation rules, then implementation rules, then winners chosen top-down"></svg>
+    <div class="formula" id="cs-f" hidden></div>
+    <p class="cap" id="cs-cap"></p>
+    <div class="ctrls"><button class="btn" id="cs-prev">← Previous</button><button class="btn" id="cs-next">Next →</button><button class="btn" id="cs-auto">▶ Auto</button><button class="btn" id="cs-re">↺ Replay step</button><span class="cnt" id="cs-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Cascades memo</b>: <b>groups</b> of equivalent expressions whose inputs are groups.</li><li><b>Transformation rules</b> add logical alternatives; <b>implementation rules</b> add physical operators.</li><li><b>Top-down</b> optimize(group, required <b>properties</b>), memoized; <b>enforcers</b> (Sort) supply properties.</li><li><b>Branch-and-bound</b> prunes; <b>extensible</b>: SQL Server, Orca, CockroachDB, Calcite.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="6 · How good are optimizers, really?" data-demo="jb">
+<div class="in">
+  <div class="eyebrow"><b>05 · 3 Reality</b> · error amplification</div>
+  <h2>A small error per join becomes an enormous one after six joins</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:260px"><label>joins in the query <output id="jb-kv">6</output></label><input type="range" id="jb-k" min="1" max="10" value="6"></div>
+    <div class="ctl" style="max-width:260px"><label>underestimate per join <output id="jb-qv">×4</output></label><input type="range" id="jb-q" min="10" max="100" value="40"></div>
+  </div>
+  <div class="panel">
+    <svg id="jb-svg" viewBox="0 0 1000 320" role="img" aria-label="Estimated and true row counts after each join on a log scale, with the error factor growing at every level"></svg>
+    <div class="formula" id="jb-f"></div>
+    <p class="cap" id="jb-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Join Order Benchmark</b>: 113 queries on real, correlated <b>IMDB</b> data.</li><li>Estimates are almost always <b>too low</b>; error ≈ <span data-tex='q^k'></span> after k joins.</li><li><b>Cardinalities</b> matter more than the cost model.</li><li>Tiny estimates → <b>nested-loop joins</b> → disasters; robust choices avoid them.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="7 · Learned optimization: Bao" data-demo="bo">
+<div class="in">
+  <div class="eyebrow"><b>05 · 3 Reality</b> · arms and regret</div>
+  <h2>Bao keeps the optimizer and learns which hints to give it</h2>
+  <div class="panel">
+    <svg id="bo-svg" viewBox="0 0 1000 390" role="img" aria-label="Five hint sets as bandit arms with estimated latency per query type, a stream of queries with the chosen arm, and cumulative latency against the default optimizer"></svg>
+    <div class="formula" id="bo-f" hidden></div>
+    <p class="cap" id="bo-cap"></p>
+    <div class="ctrls"><button class="btn" id="bo-prev">← Previous</button><button class="btn" id="bo-next">Next →</button><button class="btn" id="bo-auto">▶ Auto</button><button class="btn" id="bo-re">↺ Replay step</button><span class="cnt" id="bo-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Bao</b> learns which <b>hint set</b> (arm) to give the existing optimizer per query.</li><li>A model predicts each plan's latency; <b>Thompson sampling</b> balances exploring and exploiting.</li><li><b>Regret</b> = extra latency vs always picking the best arm.</li><li>Practical: the optimizer still plans, training is quick, worst case ≈ <b>the default</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="What the optimizer does">
+<div class="in">
+  <div class="eyebrow"><b>05 · summary</b> · the pipeline inside the optimizer</div>
+  <h2>What the optimizer does</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Rewrite</h3><p>Rules that never hurt: push selections and projections down, turn products into joins, unnest subqueries into (semi-)joins.</p></div>
+    <div class="card"><h3>Estimate</h3><p>Histograms, distinct counts and samples per column; independence and uniformity assumptions for everything else.</p></div>
+    <div class="card"><h3>Cost</h3><p>Pages read (sequential vs random) and tuples processed, from the estimates. Wrong estimates → wrong plan.</p></div>
+    <div class="card"><h3>Search bottom-up</h3><p>Selinger DP: best plan per subset of tables, about 3ⁿ work instead of n!; left-deep, no cross products, interesting orders.</p></div>
+    <div class="card"><h3>Search top-down</h3><p>Cascades: a memo of groups, transformation and implementation rules, required properties, branch-and-bound.</p></div>
+    <div class="card"><h3>Reality</h3><p>Errors multiply through joins (JOB). Bao steers a classic optimizer with hint sets chosen by Thompson sampling.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>05 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Why is predicate pushdown always safe and almost always a win?</summary><p>A selection on one table's columns gives the same answer whether applied before or after a join, and applying it first shrinks every intermediate result above it.</p></details>
+    <details><summary>What does unnesting a correlated subquery buy?</summary><p>Instead of re-running the subquery once per outer row (a nested loop in disguise), it becomes a (semi-)join that the optimizer can order and implement with a hash join.</p></details>
+    <details><summary>How does a histogram estimate a range predicate, and where does it go wrong?</summary><p>It sums the full buckets and assumes values are uniform inside the partial one. Skew inside a bucket breaks the uniformity assumption; equi-depth buckets limit the damage.</p></details>
+    <details><summary>What is the independence assumption, and which way does it usually err?</summary><p>sel(p₁ ∧ p₂) = sel(p₁)·sel(p₂). Real predicates are often positively correlated (city and province), so the estimate is too small: an underestimate.</p></details>
+    <details><summary>Why does random_page_cost decide between a sequential scan and an index scan?</summary><p>An unclustered index scan reads one random page per matching row. If random reads are expensive, the crossover selectivity where the index stops paying off moves lower.</p></details>
+    <details><summary>Why does Selinger's DP consider only connected subsets and keep one plan per subset (plus interesting orders)?</summary><p>The best plan for a subset doesn't depend on how it's used later (optimal substructure), except for sort order, which is why plans with useful orders are kept too. Skipping cross products prunes plans that are almost never good.</p></details>
+    <details><summary>Give an example of a bushy plan beating every left-deep plan.</summary><p>Chain A–B–C–D where A⋈B and C⋈D are small but B⋈C is large: (A⋈B)⋈(C⋈D) never builds the large B⋈C result.</p></details>
+    <details><summary>What is a memo group in Cascades?</summary><p>A set of logically equivalent expressions (same result), each with child groups instead of child expressions, so every alternative is stored once and shared.</p></details>
+    <details><summary>What did the Join Order Benchmark show?</summary><p>On real, correlated data all tested systems underestimated multi-join results, often by orders of magnitude; errors grew with the number of joins, and cardinalities mattered more than the cost model.</p></details>
+    <details><summary>What exactly does Bao learn, and why is that practical?</summary><p>It learns which hint set (for example "no nested-loop joins") to give the existing optimizer for each query, using a model of plan latency and Thompson sampling. The optimizer still builds the plans, so Bao trains fast and stays close to the default when unsure.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+const fadeIn=(c,el,d=280)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+function opNode(p,cx,y,w,h,t,s,col){ const g=S('g',{},p); const r=box(g,cx-w/2,y,w,h,{rx:8,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.6});
+  label(g,cx,y+(s?h/2-2:h/2+5),t,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); if(s) label(g,cx,y+h/2+13,s,{anchor:'middle',size:10,fill:'var(--muted)'});
+  return {g,r,cx,y,w,h,col}; }
+const sup=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]).join('');
+const pow10=e=>'10'+sup(e);
+
+/* ======================================================================
+   1 · REWRITES
+   ====================================================================== */
+demos.rw=(()=>{ const svg=$('#rw-svg'); let v={}; const formula=fmla('rw-f');
+  const ND={prj:['π','c.name','cpu',150],sel:['σ','cid = cust ∧ total > 100 ∧ city = MTL','cpu',300],x:['×','every pair','bad',150],C:['customers c','10,000 rows','disk',150],O:['orders o','1,000,000 rows','disk',150],
+    sC:['σ','city = MTL','cpu',150],sO:['σ','total > 100','cpu',150],selJ:['σ','cid = cust','cpu',150],j:['⋈','cid = cust','cpu',150],ex:['σ','EXISTS (SELECT … FROM returns r WHERE r.oid = o.id)','warn',330],sj:['⋉ semi-join','o.id = r.oid','cpu',170],R:['returns r','50,000 rows','disk',150]};
+  const ST=[
+    {n:{prj:[320,10],sel:[320,85],x:[320,165],C:[190,250],O:[450,250]},e:[['prj','sel'],['sel','x'],['x','C'],['x','O']],k:{x:pow10(10),sel:'10,000'}},
+    {n:{prj:[320,10],selJ:[320,85],x:[320,165],sC:[190,245],sO:[450,245],C:[190,322],O:[450,322]},e:[['prj','selJ'],['selJ','x'],['x','sC'],['x','sO'],['sC','C'],['sO','O']],k:{sC:'500',sO:'200,000',x:pow10(8),selJ:'10,000'}},
+    {n:{prj:[320,30],j:[320,120],sC:[190,220],sO:[450,220],C:[190,310],O:[450,310]},e:[['prj','j'],['j','sC'],['j','sO'],['sC','C'],['sO','O']],k:{sC:'500',sO:'200,000',j:'10,000'}},
+    {n:{prj:[320,10],ex:[320,85],j:[320,165],sC:[190,245],sO:[450,245],C:[190,322],O:[450,322],R:[580,165]},e:[['prj','ex'],['ex','j'],['j','sC'],['j','sO'],['sC','C'],['sO','O'],['ex','R','dash']],k:{sC:'500',sO:'200,000',j:'10,000',ex:'3,000'},loop:true},
+    {n:{prj:[300,10],sj:[300,85],j:[210,165],R:[490,165],sC:[120,245],sO:[300,245],C:[120,322],O:[300,322]},e:[['prj','sj'],['sj','j'],['sj','R'],['j','sC'],['j','sO'],['sC','C'],['sO','O']],k:{sC:'500',sO:'200,000',j:'10,000',sj:'3,000'}},
+    {n:{prj:[300,10],sj:[300,85],j:[235,165],R:[490,165],sO:[120,245],sC:[360,245],O:[120,322],C:[360,322]},e:[['prj','sj'],['sj','j'],['sj','R'],['j','sC'],['j','sO'],['sC','C'],['sO','O']],k:{sC:'500',sO:'200,000',j:'10,000',sj:'3,000'}},
+  ];
+  const BIG=[pow10(10),pow10(8),'200,000','200,000','200,000','200,000'];
+  function build(){ svg.innerHTML=''; v={log:[]}; arrowDef(svg,'rwl','var(--warn)'); v.T=S('g',{},svg); v.R=S('g',{},svg); label(v.R,680,24,'REWRITES APPLIED',{size:10.5,weight:800,fill:'var(--muted)'}); v.L=S('g',{},v.R); v.big=S('g',{},v.R); }
+  function frame(A,B,u){ v.T.innerHTML=''; const g=v.T; const P=id=>{ const a=A&&A.n[id], b=B.n[id]; if(a&&b) return [lerp(a[0],b[0],u),lerp(a[1],b[1],u),1]; if(b) return [b[0],b[1],u]; return [a[0],a[1],1-u]; };
+    const ids=new Set([...Object.keys(B.n),...(A?Object.keys(A.n):[])]); const has=(S2,e)=>S2&&S2.e.some(f=>f[0]===e[0]&&f[1]===e[1]);
+    const edges=[...B.e.map(e=>[e,has(A,e)?1:u]),...(A?A.e.filter(e=>!has(B,e)).map(e=>[e,1-u]):[])];
+    for(const [[a,b,st],op] of edges){ const pa=P(a), pb=P(b); const l=line(g,pa[0],pa[1]+44,pb[0],pb[1],{col:st?'var(--warn)':'var(--line)',w:st?1.8:1.5,dash:st?'5 4':'none'}); l.setAttribute('opacity',op); }
+    for(const id of ids){ const [x,y,op]=P(id); const [t,s,col,w]=ND[id]; const n=opNode(g,x,y,w,44,t,s,col); n.g.setAttribute('opacity',op);
+      const k=B.k[id]; if(k&&B.n[id]){ const tl=label(g,x+w/2+8,y+27,'≈ '+k,{size:11,weight:800,fill:'var(--llm)'}); tl.setAttribute('opacity',u); } }
+    if(B.loop){ const q=S('g',{},g); q.setAttribute('opacity',u); label(q,580,228,'↻ runs once per outer row:',{anchor:'middle',size:10.5,weight:800,fill:'var(--warn)'}); label(q,580,244,'10,000 times',{anchor:'middle',size:10.5,weight:800,fill:'var(--warn)'}); } }
+  async function morph(c,i){ const A=i?ST[i-1]:null, B=ST[i]; await c.tw(i?900:400,u=>frame(A,B,u)); frame(A,B,1);
+    v.big.innerHTML=''; label(v.big,680,300,'LARGEST INTERMEDIATE RESULT',{size:10.5,weight:800,fill:'var(--muted)'}); label(v.big,680,332,'≈ '+BIG[i]+' rows',{size:22,weight:800,fill:i<2?'var(--bad)':'var(--ok)'}); }
+  function add(c,t,col){ const y=50+v.log.length*40; const g=S('g',{},v.L); label(g,680,y,'✓ '+t[0],{size:12.5,weight:800,fill:col||'var(--ok)'}); label(g,698,y+17,t[1],{size:10.5,fill:'var(--muted)'}); v.log.push(g); return fadeIn(c,g,300); }
+  const steps=[
+    {cap:'The parser produces a <b>canonical plan</b> straight from the SQL: take the <b>product</b> of all tables in FROM, apply the whole WHERE clause as one selection, then project. It is correct and terrible: the product of 10,000 customers and a million orders has 10¹⁰ rows. Rewrite rules transform this tree into equivalent trees that are cheaper on every database, so they are applied without consulting costs.',
+     run:async c=>{ build(); formula(''); await morph(c,0); }},
+    {cap:'<b>Predicate pushdown.</b> Split the WHERE clause at its ANDs and move each conjunct as far down as the columns it uses allow. <span class="mono">city = MTL</span> needs only customers, <span class="mono">total &gt; 100</span> only orders. Filtering first shrinks the product a hundredfold, and that alone doesn’t change the answer.',
+     run:async c=>{ await morph(c,1); await add(c,['predicate pushdown','σ(p ∧ q)(R × S) = σp(R) × σq(S)']); formula(String.raw`\sigma_{p_R \wedge p_S}(R \times S) \;\equiv\; \sigma_{p_R}(R) \times \sigma_{p_S}(S)`); }},
+    {cap:'A selection with an equality between the two sides, directly over a product, is a <b>join</b>. The join operator can use a hash table (atlas 04) and never builds the product at all. The largest intermediate is now the 200,000 filtered orders. Projections are pushed down the same way: only <span class="mono">cid</span>, <span class="mono">name</span>, <span class="mono">cust</span> and <span class="mono">id</span> travel up.',
+     run:async c=>{ await morph(c,2); await add(c,['product + selection → join','σ cid=cust (R × S) = R ⋈ cid=cust S']); formula(String.raw`\sigma_{R.a = S.b}(R \times S) \;\equiv\; R \bowtie_{R.a = S.b} S`); }},
+    {cap:'Now add <span class="mono">AND EXISTS (SELECT * FROM returns r WHERE r.oid = o.id)</span>: keep orders that were returned. Read literally, this is a <b>correlated subquery</b>: for every one of the 10,000 joined rows, run a separate query over <span class="mono">returns</span>. That is a nested loop the optimizer cannot reorder, and it hides the subquery’s table from join ordering.',
+     run:async c=>{ await morph(c,3); }},
+    {cap:'<b>Unnesting</b> turns the EXISTS into a <b>semi-join</b> ⋉: keep each left row that has at least one match on the right, and never duplicate it. Now <span class="mono">returns</span> is an ordinary input. The optimizer can hash it once, pick the join order, and push predicates through it. Neumann and Kemper (2015) showed how to unnest <i>any</i> correlated subquery this way.',
+     run:async c=>{ await morph(c,4); await add(c,['unnesting','EXISTS subquery → semi-join ⋉']); formula(String.raw`\sigma_{\exists r \in R:\ r.\text{oid} = o.\text{id}}(O) \;\equiv\; O \ltimes_{o.\text{id} = r.\text{oid}} R`); }},
+    {cap:'Some rules create alternatives instead of improvements. Joins are <b>commutative</b> and <b>associative</b>, so the children of ⋈ can be swapped and (A ⋈ B) ⋈ C regrouped as A ⋈ (B ⋈ C). The results are the same, the costs are not. Which of these equivalent trees is best is no longer a rewrite question: it needs estimates (slide 2), costs (slide 3) and a search (slides 4 and 5).',
+     run:async c=>{ await morph(c,5); await add(c,['equivalences → a search space','commute and reassociate joins'],'var(--llm)');
+       formula(String.raw`R \bowtie S \equiv S \bowtie R \qquad (R \bowtie S) \bowtie T \equiv R \bowtie (S \bowtie T) \qquad \Rightarrow\ \text{many plans, one answer}`); }},
+  ];
+  return Stepper('rw',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   2 · CARDINALITY ESTIMATION
+   ====================================================================== */
+demos.ce=(()=>{ const svg=$('#ce-svg'), bI=$('#ce-b'), xI=$('#ce-x'), rI=$('#ce-r'), tB=$('#ce-t'), fEl=$('#ce-f'), cap=$('#ce-cap');
+  const r=rng(3), N=10000, D=[]; for(let i=0;i<N;i++){ const u1=Math.max(1e-9,r()), u2=r(); const z=Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2); D.push(Math.min(399.9,Math.exp(4.1+.65*z))); } D.sort((a,b)=>a-b);
+  let depth=false; const FB=40, fine=Array(FB).fill(0); D.forEach(x=>fine[Math.floor(x/10)]++); const maxF=Math.max(...fine);
+  const X=x=>50+x/400*500, Hs=c=>c/maxF*200;
+  function buckets(B){ const out=[]; if(!depth){ for(let i=0;i<B;i++){ const lo=i*400/B, hi=(i+1)*400/B; out.push({lo,hi,n:D.filter(x=>x>=lo&&x<hi).length}); } }
+    else { for(let i=0;i<B;i++){ const a=Math.floor(i*N/B), b=Math.floor((i+1)*N/B); const lo=i?D[a]:0, hi=i===B-1?400:D[b]; out.push({lo,hi,n:b-a}); } } return out; }
+  function draw(){ const B=+bI.value, xp=+xI.value, rho=+rI.value/100; $('#ce-bv').textContent=B; $('#ce-xv').textContent=xp; $('#ce-rv').textContent=rho.toFixed(2); tB.textContent=depth?'equi-depth':'equi-width';
+    const bk=buckets(B); const truth=D.filter(x=>x<xp).length; let est=0; bk.forEach(b=>{ if(b.hi<=xp) est+=b.n; else if(b.lo<xp) est+=b.n*(xp-b.lo)/(b.hi-b.lo); });
+    const q=Math.max(est/Math.max(1,truth),truth/Math.max(1,est));
+    svg.innerHTML=''; const g=S('g',{},svg); label(g,50,18,'price column · 10,000 rows · true counts per 10-unit bin, and the histogram',{size:10.5,weight:700,fill:'var(--ink)'});
+    box(g,50,30,X(xp)-50,215,{rx:0,fill:'var(--cpu-soft)',stroke:'none'});
+    fine.forEach((c,i)=>box(g,X(i*10)+1,245-Hs(c),12.5-2,Hs(c),{rx:1,fill:'var(--data)',stroke:'none'}));
+    bk.forEach(b=>{ const w=b.hi-b.lo; if(w<=0) return; const h=Hs(b.n/(w/10)); const el=box(g,X(b.lo),245-Math.min(h,215),X(b.hi)-X(b.lo),Math.min(h,215),{rx:0,fill:'none',stroke:'var(--llm)',sw:2}); });
+    line(g,X(xp),26,X(xp),250,{col:'var(--cpu)',w:2.2}); label(g,X(xp)+5,40,'price < '+xp,{size:11,weight:800,fill:'var(--cpu)'});
+    line(g,50,245,550,245,{col:'var(--line)',w:1}); [0,100,200,300,400].forEach(t=>label(g,X(t),262,String(t),{anchor:'middle',size:10}));
+    [['estimate',num(est),'var(--llm)'],['truth',num(truth),'var(--data)'],['q-error',q.toFixed(2)+'×',q<1.25?'var(--ok)':'var(--bad)']].forEach(([a,b2,col],i)=>{ label(g,50+i*170,292,a,{size:11,weight:600}); label(g,50+i*170,316,b2,{size:18,weight:800,fill:col}); });
+    /* independence */
+    const s1=.05, s2=.25, M=1e6, ei=s1*s2*M, ti=(rho*s1+(1-rho)*s1*s2)*M; const sx=v2=>v2/50000*300;
+    label(g,610,18,'two predicates on 1,000,000 customers',{size:10.5,weight:700,fill:'var(--ink)'});
+    [['city = Montréal','5%'],['province = QC','25%']].forEach(([a,b2],i)=>{ label(g,610,48+i*20,a,{size:11.5,weight:700,fill:'var(--ink)'}); label(g,800,48+i*20,'selectivity '+b2,{size:11,fill:'var(--muted)'}); });
+    label(g,610,108,'rows with both:',{size:11,weight:700,fill:'var(--muted)'});
+    [['estimate (independent)',ei,'llm'],['truth',ti,'data']].forEach(([a,val,col],i)=>{ const y=120+i*58; label(g,610,y+12,a,{size:11,weight:700,fill:`var(--${col})`}); box(g,610,y+20,Math.max(2,sx(val)),24,{rx:4,fill:`var(--${col})`,stroke:'none'}); label(g,618+Math.max(2,sx(val)),y+37,num(val),{size:12,weight:800,fill:'var(--ink)'}); });
+    const qi=ti/ei; label(g,610,262,qi<1.05?'independent: the estimate is right':`underestimate by ${qi.toFixed(1)}×`,{size:15,weight:800,fill:qi<1.05?'var(--ok)':'var(--bad)'});
+    label(g,610,292,'every Montréal customer is in Québec, so',{size:11,fill:'var(--muted)'}); label(g,610,310,'multiplying the selectivities double-counts',{size:11,fill:'var(--muted)'});
+    fEl.innerHTML=tx(String.raw`\widehat{|\sigma_{x<${xp}}|} = \sum_{b \text{ full}} n_b + n_{\text{partial}} \cdot \frac{${xp} - lo}{hi - lo} = ${num(est)} \qquad \widehat{\text{sel}}(p_1 \wedge p_2) = \text{sel}(p_1)\,\text{sel}(p_2) = 0.0125`,true);
+    cap.innerHTML=`The optimizer can’t run the query to count rows, so it keeps small statistics per column. A <b>histogram</b> with ${B} ${depth?'<b>equi-depth</b> buckets (same number of rows each)':'<b>equi-width</b> buckets (same range each)'} stores one count per bucket and assumes values are <b>uniform inside a bucket</b>. For price &lt; ${xp} it estimates ${num(est)} rows against ${num(truth)} true, a q-error of ${q.toFixed(2)}. The price column is skewed, so ${depth?'equi-depth buckets, narrow where the data is dense, track it well':'wide equal buckets hide the peak; try equi-depth'}. For predicates on different columns there is usually no joint statistic, so engines assume <b>independence</b> and multiply selectivities. Correlated columns make that an <b>underestimate</b>, and the next slides show what an underestimate does to the plan.`; }
+  [bI,xI,rI].forEach(e=>e.oninput=draw); tB.onclick=()=>{ depth=!depth; draw(); };
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   3 · COST MODELS
+   ====================================================================== */
+demos.cm=(()=>{ const svg=$('#cm-svg'), sI=$('#cm-s'), rI=$('#cm-r'), eI=$('#cm-e'), fEl=$('#cm-f'), cap=$('#cm-cap');
+  const P=10000, N=1e6; const pages=r=>P*(1-Math.exp(-r/P));
+  const PL=[['sequential scan','disk',(s,c)=>P*1+N*.0125],['index scan','cpu',(s,c)=>{ const r=s*N; return 4*c+r*.005+pages(r)*c+r*.01; }],['bitmap heap scan','llm',(s,c)=>{ const r=s*N, pg=pages(r); return 4*c+r*.007+pg*(1+(c-1)*(1-pg/P))+r*.01; }]];
+  const X=s=>70+(Math.log10(s)+5)/5*450, Y=cost=>250-(Math.log10(Math.max(1,cost)))/6*220;
+  const pct=s=>s>=.01?(100*s).toFixed(s>=.1?0:1)+'%':(100*s).toPrecision(2)+'%';
+  function draw(){ const s=10**(+sI.value/10), rpc=+rI.value, ef=10**(+eI.value/10), se=Math.min(1,s*ef);
+    $('#cm-sv').textContent=pct(s)+' of rows'; $('#cm-rv').textContent=rpc; $('#cm-ev').textContent=Math.abs(+eI.value)<1?'exact':(ef>1?'over ×'+ef.toPrecision(2):'under ×'+(1/ef).toPrecision(2));
+    const ct=PL.map(p=>p[2](s,rpc)), ce=PL.map(p=>p[2](se,rpc)); const best=ct.indexOf(Math.min(...ct)), pick=ce.indexOf(Math.min(...ce));
+    svg.innerHTML=''; const g=S('g',{},svg); label(g,70,18,'estimated cost (log scale) · orders: 1 M rows on 10,000 pages',{size:10.5,weight:700,fill:'var(--ink)'});
+    [1,2,3,4,5,6].forEach(e=>{ line(g,70,Y(10**e),520,Y(10**e),{col:'var(--line)',w:1}); label(g,64,Y(10**e)+4,pow10(e),{anchor:'end',size:10}); });
+    [-5,-4,-3,-2,-1,0].forEach(e=>label(g,X(10**e),268,pct(10**e),{anchor:'middle',size:10})); label(g,295,286,'selectivity of total > X',{anchor:'middle',size:10.5,weight:700,fill:'var(--ink)'});
+    PL.forEach(([n,col,f])=>{ let d=''; for(let l=-5;l<=0.001;l+=.05) d+=(d?'L':'M')+X(10**l).toFixed(1)+' '+Y(f(10**l,rpc)).toFixed(1); path(g,d,{col:`var(--${col})`,w:2.4}); });
+    PL.forEach(([n,col],i)=>{ box(g,70+i*160,300,12,12,{rx:2,fill:`var(--${col})`,stroke:'none'}); label(g,86+i*160,310,n,{size:10.5}); });
+    line(g,X(s),30,X(s),250,{col:'var(--data)',w:2}); label(g,X(s)+4,42,'truth',{size:10,weight:800,fill:'var(--data)'});
+    if(Math.abs(+eI.value)>=1){ line(g,X(se),30,X(se),250,{col:'var(--llm)',w:2,dash:'5 4'}); label(g,X(se)+4,58,'estimate',{size:10,weight:800,fill:'var(--llm)'}); }
+    label(g,570,18,'COST AT THE TRUE SELECTIVITY',{size:10.5,weight:800,fill:'var(--muted)'}); const mx=Math.max(...ct);
+    PL.forEach(([n,col],i)=>{ const y=34+i*56; label(g,570,y+12,n+(i===pick?'  ← chosen':'')+(i===best?'  ★ best':''),{size:11.5,weight:800,fill:i===pick?(pick===best?'var(--ok)':'var(--bad)'):'var(--ink)'});
+      const w=Math.max(3,Math.log10(ct[i])/Math.log10(mx)*300); box(g,570,y+18,w,22,{rx:4,fill:`var(--${col})`,stroke:i===pick?'var(--ink)':'none',sw:2}); label(g,578+w,y+34,num(ct[i]),{size:11.5,weight:800,fill:'var(--ink)'}); });
+    const pen=ct[pick]/ct[best]; label(g,570,226,pick===best?'the estimate picks the best plan ✓':`the wrong plan: ${pen.toFixed(1)}× the best cost`,{size:15,weight:800,fill:pick===best?'var(--ok)':'var(--bad)'});
+    label(g,570,250,'bar lengths on a log scale',{size:10,fill:'var(--muted)'});
+    fEl.innerHTML=tx(String.raw`\text{seq} = P + c_t N \qquad \text{index} \approx \underbrace{P\,(1 - e^{-sN/P})}_{\text{pages touched}} \cdot c_{\text{rand}} + c_t\,sN \qquad c_{\text{rand}} = ${rpc}`,true);
+    cap.innerHTML=`A <b>cost model</b> turns estimated row counts into a number per plan, usually a weighted sum of pages read and tuples processed. PostgreSQL charges 1 for a sequential page and <span class="mono">random_page_cost</span> (default 4) for a random one. A <b>sequential scan</b> always reads all 10,000 pages. An <b>index scan</b> reads one random page per matching row, which wins for very selective predicates and loses badly for broad ones. A <b>bitmap scan</b> sorts the row ids first and reads pages in file order, which works well in the middle. ${pick===best?'Here the estimate is good enough: the chosen plan is the best one.':`Here the optimizer believes ${pct(se)} of rows match, not ${pct(s)}, so it picks the ${PL[pick][0]}, and the query costs ${pen.toFixed(1)}× more than it should. The cost model was right; the <b>estimate</b> was wrong.`} On SSDs random reads are cheap, which is why many installations lower random_page_cost to 1.1–2.`; }
+  [sI,rI,eI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   4 · SELINGER DP
+   ====================================================================== */
+demos.dp=(()=>{ const svg=$('#dp-svg'); let v={}; const formula=fmla('dp-f');
+  const CX={A:220,B:420,C:620,D:820}, CARD={A:'10,000',B:'1,000',C:'1,000',D:'10,000'};
+  const COLX=[20,265,510,755];
+  const CELL={A:[0,0],B:[0,1],C:[0,2],D:[0,3],AB:[1,0],BC:[1,1],CD:[1,2],ABC:[2,0],BCD:[2,1],ABCD:[3,0]};
+  const INFO={A:['10,000','scan A',0],B:['1,000','scan B',0],C:['1,000','scan C',0],D:['10,000','scan D',0],
+    AB:['1,000','A ⋈ B','1,000'],BC:['10,000','B ⋈ C','10,000'],CD:['1,000','C ⋈ D','1,000'],
+    ABC:['10,000','(A⋈B) ⋈ C','11,000','(B⋈C) ⋈ A','20,000'],BCD:['10,000','(C⋈D) ⋈ B','11,000','(B⋈C) ⋈ D','20,000']};
+  const pos=id=>{ const [l,i]=CELL[id]; return [COLX[l],112+i*68]; };
+  function build(){ svg.innerHTML=''; v={c:{}}; const g=v.g=S('g',{},svg);
+    [['A','B','1/10,000'],['B','C','1/100'],['C','D','1/10,000']].forEach(([a,b,s])=>{ line(g,CX[a]+22,45,CX[b]-22,45,{col:'var(--muted)',w:1.8}); label(g,(CX[a]+CX[b])/2,38,'sel '+s,{anchor:'middle',size:10,weight:700,fill:'var(--muted)'}); });
+    for(const t in CX){ S('circle',{cx:CX[t],cy:45,r:20,fill:'var(--disk-soft)',stroke:'var(--disk)','stroke-width':1.6},g); label(g,CX[t],50,t,{anchor:'middle',size:14,weight:800,fill:'var(--ink)'}); label(g,CX[t],80,CARD[t]+' rows',{anchor:'middle',size:10,fill:'var(--muted)'}); }
+    v.H=S('g',{},svg); v.C=S('g',{},svg); v.fx=S('g',{},svg); }
+  function header(l,t){ label(v.H,COLX[l],104,t,{size:10.5,weight:800,fill:'var(--muted)'}); }
+  function cell(id,o={}){ const [x,y]=pos(id), I=o.info||INFO[id]; const g=S('g',{},v.C); const r=box(g,x,y,230,60,{rx:7,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)',sw:o.sw||1.3});
+    label(g,x+10,y+17,'{'+id.split('').join(',')+'}',{size:12.5,weight:800,fill:'var(--ink)'}); label(g,x+220,y+17,I[0]+' rows',{anchor:'end',size:10.5,fill:'var(--muted)'});
+    label(g,x+10,y+36,'best: '+I[1],{size:11.5,weight:700,fill:'var(--ok)'}); if(I[2]) label(g,x+220,y+36,'cost '+I[2],{anchor:'end',size:11,weight:700,fill:'var(--ink)'});
+    if(I[3]){ const t='rejected: '+I[3]+'  '+I[4]; label(g,x+10,y+53,t,{size:10,fill:'var(--bad)'}); line(g,x+72,y+50,x+12+t.length*6.05,y+50,{col:'var(--bad)',w:1}); }
+    v.c[id]={g,r}; return g; }
+  const ctr=id=>{ const [x,y]=pos(id); return [x+115,y+30]; };
+  async function from(c,srcs,dst,txt,col){ for(const s of srcs) chipFly(c,v.fx,txt||s,[ctr(s),ctr(dst)],col||'var(--cpu)',600); await c.wait(650); }
+  const steps=[
+    {cap:'Selinger et al. (System R, 1979) choose the <b>join order</b> by dynamic programming. The query joins four tables in a chain; each edge carries the join’s selectivity, so the size of any join result can be estimated. The cost here is <span class="mono">C<sub>out</sub></span>: the total number of rows produced by all joins in the plan, a common simple stand-in for real cost.',
+     run:async c=>{ build(); formula(String.raw`|R \bowtie S| = |R|\cdot|S|\cdot \text{sel}(R,S) \qquad C_{\text{out}}(\text{plan}) = \sum_{\text{joins } j \in \text{plan}} |j|`); }},
+    {cap:'Level 1: the best way to read each table alone. In System R this is <b>access path selection</b>: a sequential scan or one of the table’s indexes, chosen by the cost model of slide 3. Plans that produce rows in a useful order (an <b>interesting order</b> for a later merge join or ORDER BY) are kept too, even if they cost a little more.',
+     run:async c=>{ header(0,'LEVEL 1 · one table'); for(const t of ['A','B','C','D']){ await fadeIn(c,cell(t),220); } }},
+    {cap:'Level 2: every pair of tables connected by a join predicate. A ⋈ B and C ⋈ D are small (1,000 rows); B ⋈ C is ten times bigger. Pairs with no predicate between them (A,C; A,D; B,D) would be <b>cross products</b>; System R skips them, which prunes the search a lot and rarely loses anything.',
+     run:async c=>{ header(1,'LEVEL 2 · two tables'); for(const [id,s] of [['AB',['A','B']],['BC',['B','C']],['CD',['C','D']]]){ await from(c,s,id); await fadeIn(c,cell(id),220); }
+       label(v.H,COLX[1],330,'skipped: {A,C} {A,D} {B,D}',{size:10.5,fill:'var(--bad)'}); label(v.H,COLX[1],346,'(no predicate: cross products)',{size:10,fill:'var(--muted)'}); }},
+    {cap:'Level 3: for each connected set of three tables, try every way to add one table to a best plan from level 2, and keep only the cheapest. {A,B,C} can be (A⋈B)⋈C at 11,000 or (B⋈C)⋈A at 20,000. This is safe because of <b>optimal substructure</b>: a plan built on a worse sub-plan for the same tables can’t be better overall (sort order aside).',
+     run:async c=>{ header(2,'LEVEL 3 · three tables'); await from(c,['AB','C'],'ABC','11,000','var(--ok)'); await from(c,['BC','A'],'ABC','20,000','var(--bad)'); await fadeIn(c,cell('ABC'),220);
+       await from(c,['CD','B'],'BCD','11,000','var(--ok)'); await from(c,['BC','D'],'BCD','20,000','var(--bad)'); await fadeIn(c,cell('BCD'),220); }},
+    {cap:'Level 4, <b>left-deep</b> only, as System R did: each join adds one base table to the plan so far, so the right input is always a table. Both candidates, ((A⋈B)⋈C)⋈D and ((C⋈D)⋈B)⋈A, cost 21,000, because each passes through a 10,000-row three-table result. Left-deep plans pipeline well: every join probes a hash table built on one base table.',
+     run:async c=>{ header(3,'LEVEL 4 · all four'); await from(c,['ABC','D'],'ABCD','21,000'); await from(c,['BCD','A'],'ABCD','21,000');
+       await fadeIn(c,cell('ABCD',{info:['10,000','((A⋈B)⋈C)⋈D','21,000','((C⋈D)⋈B)⋈A','21,000']}),220); }},
+    {cap:'Allowing <b>bushy</b> plans adds (A⋈B) ⋈ (C⋈D): two small joins, then one join of two 1,000-row results, for 12,000. It never builds a three-table result. Bushy search finds better plans but has a far larger space: for n tables there are n! left-deep orders and even more bushy trees, while DP over subsets does about 3ⁿ work. Past 10–15 tables optimizers fall back to greedy or randomized search.',
+     run:async c=>{ v.c.ABCD.g.remove(); await from(c,['AB','CD'],'ABCD','12,000','var(--ok)'); await fadeIn(c,cell('ABCD',{fill:'var(--ok-soft)',stroke:'var(--ok)',sw:2.4,info:['10,000','(A⋈B)⋈(C⋈D) ★','12,000','left-deep best','21,000']}),300);
+       formula(String.raw`\#\text{left-deep orders} = n! \qquad \#\text{bushy trees} = \frac{(2n-2)!}{(n-1)!} \qquad \text{DP over subsets} \approx 3^{n} \qquad n = 10:\ 3.6\!\times\!10^{6},\ 1.8\!\times\!10^{10},\ 5.9\!\times\!10^{4}`); }},
+  ];
+  return Stepper('dp',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   5 · CASCADES
+   ====================================================================== */
+demos.cs=(()=>{ const svg=$('#cs-svg'); let v={}; const formula=fmla('cs-f');
+  const ROWS=['G6','G4','G5','G1','G2','G3'], DESC={G6:'{A,B,C}',G4:'{A,B}',G5:'{B,C}',G1:'A',G2:'B',G3:'C'};
+  const ry=id=>32+ROWS.indexOf(id)*58;
+  function build(){ svg.innerHTML=''; v={n:{},p:{},rows:{},chips:{}}; v.G=S('g',{},svg); v.fx=S('g',{},svg);
+    label(v.G,20,20,'MEMO · one group per set of equivalent expressions',{size:10.5,weight:800,fill:'var(--muted)'}); label(v.G,700,20,'',{}); ROWS.forEach(id=>{ if(id!=='G5') row(id); }); }
+  function row(id){ const g=S('g',{},v.G); const y=ry(id); box(g,20,y,150,50,{rx:7,fill:'var(--mem-soft)',stroke:'var(--mem)',sw:1.5}); label(g,32,y+21,id,{size:13,weight:800,fill:'var(--ink)'}); label(g,32,y+40,DESC[id],{size:11,weight:700,fill:'var(--muted)'});
+    v.rows[id]=g; v.n[id]=0; v.p[id]=0; return g; }
+  function lg(id,t){ const g=S('g',{},v.G); const x=184+v.n[id]++*120, y=ry(id); g.bx=box(g,x,y+2,112,22,{rx:5,fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.1}); label(g,x+56,y+17,t,{anchor:'middle',size:11,weight:700,fill:'var(--ink)'}); g.x=x; g.y=y; return g; }
+  function ph(id,t){ const g=S('g',{},v.G); const x=184+v.p[id]++*120, y=ry(id)+27; g.bx=box(g,x,y,112,21,{rx:5,fill:'var(--surface)',stroke:'var(--ok)',sw:1.1}); label(g,x+56,y+15,t,{anchor:'middle',size:10,weight:700,fill:'var(--ink)'}); (v.chips[id]=v.chips[id]||[]).push(g); g.x=x; g.y=y; return g; }
+  async function rule(c,id,t,name,col){ const g=lg(id,t); g.setAttribute('opacity',0); await chipFly(c,v.fx,name,[[880,ry(id)+12],[g.x+56,ry(id)+13]],col,500); await fadeIn(c,g,200); }
+  const steps=[
+    {cap:'Cascades (Graefe, 1995), the design behind SQL Server, Greenplum’s Orca, CockroachDB and Apache Calcite, stores the search in a <b>memo</b>. Each <b>group</b> holds expressions that produce the same result. An expression’s inputs are <i>groups</i>, not sub-trees, so each alternative is stored once and shared. The memo starts with the initial plan, (A ⋈ B) ⋈ C.',
+     run:async c=>{ build(); formula(''); for(const [id,t] of [['G6','G4 ⋈ G3'],['G4','G1 ⋈ G2'],['G1','Get(A)'],['G2','Get(B)'],['G3','Get(C)']]){ await fadeIn(c,lg(id,t),220); } }},
+    {cap:'<b>Transformation rules</b> add logically equivalent expressions. Commutativity adds G2 ⋈ G1 to G4 and G3 ⋈ G4 to G6. Associativity rewrites (A⋈B)⋈C as A⋈(B⋈C). The inner B⋈C is a <b>new group</b>, G5, which gets its own expressions. The memo stays compact: every new expression points at existing groups wherever it can.',
+     run:async c=>{ await rule(c,'G4','G2 ⋈ G1','commute','var(--llm)'); await rule(c,'G6','G3 ⋈ G4','commute','var(--llm)');
+       const r=row('G5'); await fadeIn(c,r,250); await rule(c,'G5','G2 ⋈ G3','associate','var(--warn)'); await rule(c,'G6','G1 ⋈ G5','associate','var(--warn)'); await rule(c,'G5','G3 ⋈ G2','commute','var(--llm)'); await rule(c,'G6','G5 ⋈ G1','commute','var(--llm)'); }},
+    {cap:'<b>Implementation rules</b> map each logical expression to physical operators. Get(A) becomes a sequential scan or an index scan, and each join becomes a hash join, a merge join or an index nested-loop join (green, second line of each group). Every physical expression can now be costed from its inputs’ estimated sizes.',
+     run:async c=>{ for(const [id,t] of [['G1','SeqScan A'],['G1','IndexScan A'],['G2','SeqScan B'],['G3','SeqScan C'],['G3','IndexScan C'],['G4','HashJoin'],['G4','MergeJoin'],['G5','HashJoin'],['G5','IndexNLJ'],['G6','HashJoin'],['G6','MergeJoin'],['G6','IndexNLJ']]){ const g=ph(id,t); await fadeIn(c,g,140); } }},
+    {cap:'Optimization runs <b>top-down</b> with memoization: <span class="mono">optimize(G6)</span> asks each of its expressions for the best plans of its input groups, and so on down. A group is optimized once per set of <b>required properties</b>; a merge join, for instance, asks its inputs to be sorted, and a Sort <b>enforcer</b> supplies that if needed. The best cost found so far is an upper bound: a branch whose partial cost already exceeds it is <b>pruned</b> without exploring its inputs.',
+     run:async c=>{ const W={G1:0,G2:0,G3:0,G4:0,G5:0,G6:0}; const ord=[['G6',null],['G4',null],['G1',0],['G2',0],['G4',0],['G3',0],['G5',0],['G6',0]];
+       for(const [id,w] of ord){ const rg=v.rows[id].firstChild; rg.setAttribute('stroke','var(--cpu)'); rg.setAttribute('stroke-width',3); await c.wait(320);
+         if(w!=null){ const ch=v.chips[id][w]; ch.bx.setAttribute('fill','var(--ok-soft)'); ch.bx.setAttribute('stroke-width',2.4); label(v.G,975,ry(id)+31,'winner ✓',{anchor:'end',size:10.5,weight:800,fill:'var(--ok)'}); }
+         rg.setAttribute('stroke','var(--mem)'); rg.setAttribute('stroke-width',1.5); }
+       const pr=v.chips.G6[1]; pr.bx.setAttribute('stroke','var(--bad)'); pr.bx.setAttribute('fill','var(--bad-soft)'); label(v.G,pr.x+56,ry('G6')+62,'',{});
+       const pn=v.chips.G6[2]; pn.bx.setAttribute('stroke','var(--bad)'); pn.bx.setAttribute('fill','var(--bad-soft)'); label(v.G,975,ry('G6')+12,'pruned: over the cost bound',{anchor:'end',size:10.5,weight:800,fill:'var(--bad)'});
+       formula(String.raw`\text{optimize}(G, \text{props}, \text{bound}) = \min_{e \in G}\Big(\text{cost}(e) + \sum_{\text{inputs } G_i} \text{optimize}(G_i, \text{props}_i, \text{bound} - \ldots)\Big) \quad \text{memoized per } (G, \text{props})`); }},
+    {cap:'Why build it this way? New operators, rules and properties plug in without changing the search engine, which is why Cascades-style optimizers are popular for <b>extensible</b> systems such as Calcite, which is used by dozens of engines. Top-down search can stop exploring as soon as a group can’t beat the bound, and it handles required properties naturally. Bottom-up DP enumerates join orders very efficiently; modern systems often combine the two.',
+     run:async c=>{ formula(String.raw`\text{bottom-up (Selinger): every subset, every level} \qquad \text{top-down (Cascades): only what the root needs, with bounds}`); }},
+  ];
+  return Stepper('cs',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   6 · JOB: ERROR AMPLIFICATION
+   ====================================================================== */
+demos.jb=(()=>{ const svg=$('#jb-svg'), kI=$('#jb-k'), qI=$('#jb-q'), fEl=$('#jb-f'), cap=$('#jb-cap');
+  const r=rng(11), F=Array.from({length:10},()=>.6+2.4*r()), NZ=Array.from({length:11},()=>.7+.6*r());
+  const Y=x=>270-Math.log10(Math.max(1,x))/8*240;
+  function draw(){ const k=+kI.value, q=+qI.value/10; $('#jb-kv').textContent=k; $('#jb-qv').textContent='×'+q.toFixed(1);
+    const T=[50000], E=[50000]; for(let i=1;i<=k;i++){ T.push(T[i-1]*F[i-1]); E.push(Math.max(1,T[i]/q**i*NZ[i])); }
+    svg.innerHTML=''; const g=S('g',{},svg); label(g,80,16,'rows after each operator (log scale)',{size:10.5,weight:700,fill:'var(--ink)'});
+    for(let e=0;e<=8;e+=2){ line(g,80,Y(10**e),620,Y(10**e),{col:'var(--line)',w:1}); label(g,72,Y(10**e)+4,pow10(e),{anchor:'end',size:10}); }
+    const W=540/(k+1), bw=Math.min(22,W/3);
+    T.forEach((t,i)=>{ const x=80+i*W+W/2; box(g,x-bw-1,Y(E[i]),bw,270-Y(E[i]),{rx:2,fill:'var(--llm)',stroke:'none'}); box(g,x+1,Y(t),bw,270-Y(t),{rx:2,fill:'var(--data)',stroke:'none'});
+      label(g,x,286,i?'⋈'+i:'scan',{anchor:'middle',size:10.5,weight:700}); const er=t/E[i]; if(i) label(g,x,Math.min(Y(t),Y(E[i]))-6,er>=10?'×'+(er>=1e3?pow10(Math.round(Math.log10(er))):Math.round(er)):'×'+er.toFixed(1),{anchor:'middle',size:9.5,weight:800,fill:er>10?'var(--bad)':'var(--muted)'}); });
+    box(g,400,24,12,12,{rx:2,fill:'var(--llm)',stroke:'none'}); label(g,416,34,'estimate',{size:10.5}); box(g,490,24,12,12,{rx:2,fill:'var(--data)',stroke:'none'}); label(g,506,34,'truth',{size:10.5});
+    const e=E[k], t=T[k], er=t/e; const nl=e<1000&&t>1e5;
+    [['estimated rows after '+k+' join'+(k>1?'s':''),num(e),'var(--llm)'],['true rows',num(t),'var(--data)'],['error factor',er>=1e3?'≈ '+pow10(Math.round(Math.log10(er))):er.toFixed(1)+'×',er>100?'var(--bad)':er>10?'var(--warn)':'var(--ok)']].forEach(([a,b2,col],i)=>{ label(g,660,40+i*52,a,{size:11,weight:600}); label(g,660,64+i*52,b2,{size:18,weight:800,fill:col}); });
+    label(g,660,214,nl?'the optimizer expects a few rows, so it':'',{size:11.5,weight:700,fill:'var(--bad)'}); label(g,660,232,nl?'picks nested-loop joins: on the true':'',{size:11.5,weight:700,fill:'var(--bad)'}); label(g,660,250,nl?'size they run for hours':'',{size:11.5,weight:700,fill:'var(--bad)'});
+    if(!nl) label(g,660,232,er>10?'the plan may still be acceptable; the risk grows':'small errors: the plan is likely fine',{size:11.5,weight:700,fill:er>10?'var(--warn)':'var(--ok)'});
+    fEl.innerHTML=tx(String.raw`\frac{\text{true}}{\text{estimate}} \approx q^{\,k} = ${q.toFixed(1)}^{${k}} \approx ${er>=1e3?'10^{'+Math.round(Math.log10(er))+'}':er.toFixed(1)}`,true);
+    cap.innerHTML=`Leis et al. (VLDB 2015) built the <b>Join Order Benchmark</b>: 113 queries with 3 to 16 joins over the real, correlated IMDB data, instead of the synthetic, uniform TPC-H. They injected each system’s estimates into PostgreSQL and measured the result. The estimates of every system tested were <b>too low</b>, and the error grew with each join: if each join is underestimated by a factor q (correlations, as on slide 2), k joins are off by about q<sup>k</sup>. Here: ${k} joins at ×${q.toFixed(1)} each gives ${er>=1e3?'about '+pow10(Math.round(Math.log10(er))):er.toFixed(1)+'×'}. They found that a better cost model helped far less than better cardinalities, and that the dangerous plans were <b>nested-loop joins</b> chosen because of tiny estimates. Making the engine robust to such errors (for example, never using non-indexed nested-loop joins) removed most disasters.`; }
+  [kI,qI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   7 · BAO
+   ====================================================================== */
+demos.bo=(()=>{ const svg=$('#bo-svg'); let v={}; const formula=fmla('bo-f');
+  const ARMS=['default (all on)','no nested-loop join','no index scan','no hash join','no merge join'], AC=['data','cpu','llm','net','warn'];
+  const TY=['lookups','big joins','aggregates'], MU=[[.2,.9,3,.2,.2],[30,4,12,40,30],[8,8,5,20,8]];
+  const NQ=36, r=rng(4); const QT=Array.from({length:NQ},(_,i)=>[0,1,2][(i+Math.floor(r()*3))%3]); const NOISE=Array.from({length:NQ*5},()=>{ const u1=Math.max(1e-9,r()),u2=r(); return Math.exp(.2*Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2)); });
+  const ZS=Array.from({length:NQ*5},()=>{ const u1=Math.max(1e-9,r()),u2=r(); return Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*u2); });
+  function sim(){ const st=MU.map(row=>row.map(()=>({n:0,s:0}))); const out=[]; let cb=0,cp=0,co=0;
+    for(let i=0;i<NQ;i++){ const t=QT[i]; let best=-1,bv=1e9; for(let a=0;a<5;a++){ const S2=st[t][a]; const pv=1/(1/4+S2.n/.09), pm=pv*(Math.log(5)/4+S2.s/.09); const smp=pm+Math.sqrt(pv)*ZS[i*5+a]; if(smp<bv){ bv=smp; best=a; } }
+      const lat=MU[t][best]*NOISE[i*5+best]; st[t][best].n++; st[t][best].s+=Math.log(lat); cb+=lat; cp+=MU[t][0]*NOISE[i*5]; co+=Math.min(...MU[t]);
+      out.push({t,a:best,lat,cb,cp,co,st:st.map(rw=>rw.map(x=>({...x})))}); } return out; }
+  const R=sim();
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg);
+    label(g,20,22,'HINT SET (ARM)',{size:10.5,weight:800,fill:'var(--muted)'}); TY.forEach((t,j)=>label(g,250+j*80,22,t,{anchor:'middle',size:10.5,weight:800,fill:'var(--muted)'}));
+    v.cell=ARMS.map((n,a)=>{ box(g,20,36+a*42,12,12,{rx:3,fill:`var(--${AC[a]})`,stroke:'none'}); label(g,38,46+a*42,n,{size:11.5,weight:700,fill:'var(--ink)'});
+      return TY.map((_,j)=>{ const b=box(g,213+j*80,30+a*42,74,32,{rx:5,fill:'var(--sunk)',stroke:'none',sw:2}); const t=label(g,250+j*80,51+a*42,'?',{anchor:'middle',size:11,weight:700,fill:'var(--muted)'}); return {b,t}; }); });
+    label(g,20,262,'cells: Bao’s current estimate of the latency',{size:10,fill:'var(--muted)'});
+    label(g,520,22,'CUMULATIVE LATENCY',{size:10.5,weight:800,fill:'var(--muted)'}); line(g,520,250,980,250,{col:'var(--line)',w:1}); line(g,520,40,520,250,{col:'var(--line)',w:1});
+    v.L=S('g',{},g); label(g,20,296,'QUERY STREAM · colour = arm chosen',{size:10.5,weight:800,fill:'var(--muted)'}); v.Q=S('g',{},g); v.fx=S('g',{},svg); v.i=0; }
+  const maxC=R[NQ-1].cp*1.05, CX=i=>520+i/NQ*460, CY=x=>250-x/maxC*205;
+  function paint(i){ const s=i>0?R[i-1]:null; v.cell.forEach((row,a)=>row.forEach((cl,j)=>{ const S2=s?s.st[j][a]:{n:0}; if(S2.n){ const m=Math.exp(S2.s/S2.n); cl.t.textContent=(m<1?m.toFixed(1):Math.round(m))+' s'; cl.t.setAttribute('fill','var(--ink)'); cl.b.setAttribute('fill','var(--'+AC[a]+'-soft)'); cl.b.setAttribute('opacity',Math.min(1,.35+.2*S2.n)); } else { cl.t.textContent='?'; cl.b.setAttribute('fill','var(--sunk)'); } cl.b.setAttribute('stroke','none'); }));
+    if(s){ const cl=v.cell[s.a][s.t]; cl.b.setAttribute('stroke','var(--ink)'); }
+    v.L.innerHTML=''; if(i>0){ [['cp','bad','PostgreSQL default'],['cb','cpu','Bao'],['co','ok','best arm, known in advance']].forEach(([k,col,n])=>{ let d='M520 250'; for(let j=0;j<i;j++) d+=' L'+CX(j+1).toFixed(1)+' '+CY(R[j][k]).toFixed(1); path(v.L,d,{col:`var(--${col})`,w:2.4}); if(i===NQ) label(v.L,CX(NQ)-4,CY(R[NQ-1][k])+(k==='co'?34:-8),n+' · '+Math.round(R[NQ-1][k])+' s',{anchor:'end',size:10.5,weight:800,fill:`var(--${col})`}); }); }
+    v.Q.innerHTML=''; for(let j=0;j<i;j++){ const x=20+j*26.5; box(v.Q,x,306,22,30,{rx:4,fill:`var(--${AC[R[j].a]})`,stroke:'none'}); label(v.Q,x+11,326,String(R[j].t+1),{anchor:'middle',size:10,weight:800,fill:'#fff'}); }
+    label(v.Q,20,358,'digit in each square = query type (1 lookups, 2 big joins, 3 aggregates)',{size:10,fill:'var(--muted)'}); }
+  async function run(c,a,b,d){ for(let i=a;i<=b;i++){ paint(i); await c.wait(d); } }
+  const steps=[
+    {cap:'Learning a whole optimizer is hard and risky. Bao (Marcus et al., SIGMOD 2021) learns something small: which <b>hint set</b> to give PostgreSQL for each query. A hint set turns off some operators, for example “no nested-loop joins”. Each hint set is an <b>arm</b> of a multi-armed bandit. For a new query, PostgreSQL produces one plan per arm, still using its own cardinalities and costs.',
+     run:async c=>{ build(); formula(''); paint(0); }},
+    {cap:'Bao predicts each plan’s latency with a model of the plan tree and picks an arm by <b>Thompson sampling</b>: draw a plausible model from what it has seen and take the arm that model thinks is fastest. Early on it knows little, so its choices vary and some are bad (exploration). Each query’s real latency is fed back. The outlined cell is the arm chosen for the latest query.',
+     run:async c=>{ await run(c,1,8,700); }},
+    {cap:'As evidence accumulates, the samples concentrate and Bao keeps choosing the best arm per kind of query: the default for lookups, <b>no nested-loop joins</b> for the big joins (where underestimates make nested loops a disaster, slide 6), no index scans for large aggregates. Exploration never stops entirely, so it adapts if the data or workload changes.',
+     run:async c=>{ await run(c,9,NQ,160); }},
+    {cap:'The cumulative latency shows the result. The <b>regret</b> is the gap between Bao and an oracle that always knows the best arm; it grows quickly at first, then slowly. The gap to PostgreSQL’s default comes almost entirely from the few query types where the default plan is a disaster. In the paper, Bao cut total and tail latency on real workloads after about an hour of training.',
+     run:async c=>{ paint(NQ); formula(String.raw`\text{regret}(T) = \sum_{t=1}^{T} \big(\text{latency}(a_t) - \min_a \text{latency}(a)\big) \qquad a_t = \arg\min_a \hat{f}_{\theta_t}(\text{plan}_a),\ \ \theta_t \sim P(\theta \mid \text{data})`); }},
+    {cap:'Why it is practical: the classic optimizer still does the enumeration and costing, so the plans stay sensible; Bao only steers it, with five choices per query. It needs little training data, retrains in the background, and its worst case is close to the default. (This simulation keeps a per-query-type average for each arm; Bao itself uses a tree-convolutional network over the plan, trained on bootstrap samples of its experience to approximate Thompson sampling.)',
+     run:async c=>{ paint(NQ); }},
+  ];
+  return Stepper('bo',steps,()=>{ build(); formula(''); paint(0); }); })();
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
