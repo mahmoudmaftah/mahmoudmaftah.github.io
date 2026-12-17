@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>12 · The field: stakes and research paths</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<style>
+/* Colour roles, fixed across every atlas:
+   --cpu  compute (cores, threads, operators doing work)   --mem  RAM, buffer pool, caches
+   --disk storage (SSD, files, pages)                       --net  network, clients
+   --data rows / tuples moving through the engine           --llm  language-model calls */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --sunk:#E6EAF0; --ink:#101A28; --muted:#566476; --line:#D2D9E2;
+  --cpu:#C9650F; --cpu-soft:#FBE6D2; --mem:#0B7A88; --mem-soft:#D2EDF0; --disk:#4B57B0; --disk-soft:#E1E4F7;
+  --net:#2C6BD8; --net-soft:#DCE8FB; --data:#8A4FB5; --data-soft:#EEE2F7; --llm:#C2417A; --llm-soft:#F8DDE9;
+  --ok:#25834F; --ok-soft:#D7F0E1; --bad:#BC3A33; --bad-soft:#F8DEDB; --warn:#B7860B; --warn-soft:#F6EBCB;
+  --display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C121A; --surface:#141D28; --sunk:#1B2633; --ink:#E5EBF2; --muted:#94A2B4; --line:#283546;
+  --cpu:#F0954A; --cpu-soft:#3A2614; --mem:#3EC3D2; --mem-soft:#0E3137; --disk:#8F9BF2; --disk-soft:#20264A;
+  --net:#6EA2F5; --net-soft:#14284A; --data:#C390EA; --data-soft:#2D1C3D; --llm:#F07AAE; --llm-soft:#3D1528;
+  --ok:#5BC68A; --ok-soft:#14321F; --bad:#EE6E64; --bad-soft:#3A1715; --warn:#E3B341; --warn-soft:#3A2E0E; color-scheme:dark}
+
+html,body{height:100%;margin:0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow:hidden}
+#deck{position:fixed;left:0;right:0;top:0;bottom:56px}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4vh,42px) 16px;visibility:hidden;opacity:0;transition:opacity .3s ease,visibility 0s .3s}
+.slide.active{visibility:visible;opacity:1;transition:opacity .3s ease}
+.in{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font:600 12px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.eyebrow b{color:var(--ink);font-weight:600}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(40px,7vw,80px);line-height:.98;font-weight:800}
+h2{font-size:clamp(24px,3.1vw,38px);line-height:1.08;font-weight:800}
+h3{font-size:17px;font-weight:700;line-height:1.25}
+p{margin:0;max-width:74ch}
+.lede{font-size:clamp(15.5px,1.4vw,18px);color:var(--muted);max-width:80ch}
+.mono{font-family:var(--mono)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.g2,.g3,.split{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:7px}
+.card p,.card li{font-size:14.5px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono)}
+.btn{font:500 13px/1 var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--ink)} .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--mem);outline-offset:2px}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cap{min-height:3.2em;font-size:15.5px;border-left:3px solid var(--ink);padding:3px 0 3px 14px;max-width:none}
+.cnt{font:500 12px var(--mono);color:var(--muted);margin-left:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 12px/1.2 var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono);padding:5px 8px;border-radius:999px;background:var(--sunk);white-space:nowrap}
+.sql{font:500 clamp(12.5px,1.25vw,14.5px)/1.7 var(--mono);background:var(--sunk);border-radius:10px;padding:10px 14px;overflow-x:auto}
+.sql .kw{font-weight:600;color:var(--cpu)} .sql span.b{transition:background .2s,color .2s;border-radius:3px;padding:0 2px}
+.sql span.b.ok{background:var(--ok-soft);color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .k{font:500 11px/1.2 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 21px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.stat .s{font-size:12.5px;color:var(--muted)}
+.lat{display:flex;flex-direction:column;gap:4px}
+.lat .r{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 88px 92px;gap:8px;align-items:center;font:500 12px var(--mono);padding:3px 6px;border-radius:6px;transition:background .2s}
+.lat .r.on{background:var(--sunk);outline:1.5px solid var(--ink)}
+.lat .r .t{height:12px;border-radius:3px}
+.lat .r .h{color:var(--muted)}
+@media (max-width:620px){.lat .r{grid-template-columns:110px minmax(0,1fr) 64px}.lat .r .h{display:none}}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bars .r{display:grid;grid-template-columns:170px minmax(0,1fr) 90px;gap:8px;align-items:center;font:500 12px var(--mono)}
+.bars .r .b{height:18px;border-radius:4px;transition:width .35s ease;min-width:2px}
+.bars .r .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mem)}
+.ctl{display:flex;flex-direction:column;gap:4px;flex:1 1 200px}
+.panel>.ctl{flex:0 0 auto}
+.ctl label{font:500 12px var(--mono);color:var(--muted)} .ctl label output{color:var(--ink);font-weight:600}
+label.tog{display:inline-flex;gap:7px;align-items:center;font:500 13px var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+label.tog input{accent-color:var(--llm)}
+.chapter{display:flex;flex-direction:column;gap:14px;justify-content:center;min-height:100%}
+.navbar{position:fixed;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--surface);border-top:1px solid var(--line)}
+.navbar .ttl{font:600 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.navbar .cnt2{font:500 12px var(--mono);color:var(--muted)}
+.prog{position:absolute;left:0;top:-2px;height:2px;background:var(--ink);transition:width .3s}
+.navbar select{font:500 12px var(--mono);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+ol.q{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15.5px}
+.formula{background:var(--sunk);border-radius:10px;padding:6px 14px;overflow-x:auto;overflow-y:hidden;color:var(--ink)}
+.formula .katex-display{margin:6px 0}
+.cap .katex,.lede .katex,p .katex{font-size:1.04em}
+select.btn{padding:8px 10px}
+@media (prefers-reduced-motion: reduce){.slide,.slide.active{transition:none}}
+.recall{display:flex;flex-direction:column;gap:10px}
+.recall details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.recall summary{cursor:pointer;font-weight:600;font-size:15.5px}
+.recall details p{margin-top:8px;font-size:15px}
+pre.sql{margin:0;white-space:pre}
+input.btn{cursor:text}
+.wide .r{grid-template-columns:120px minmax(0,1fr) 170px!important}
+.back{font:500 12px var(--mono);color:var(--muted);text-decoration:none}
+.mem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:10px;padding:12px 18px}
+.mem h3{font:600 12px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-bottom:8px}
+.mem ul{margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 30px}
+.mem li{font-size:15px;line-height:1.45}
+@media (max-width:900px){.mem ul{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide" data-title="12 · The field: stakes and research paths">
+<div class="in chapter">
+  <div class="eyebrow"><b>Atlas 12</b> · synthesis · the field of data and AI systems</div>
+  <h1>The field: stakes,<br>open problems, research paths</h1>
+  <p class="lede">The other atlases explain <b>how</b> systems work. This one explains <b>why the field exists, what it is fighting about, and where it is going</b>. Part I names the stakes (the <i>enjeux</i>): the forces that keep reshaping data systems and the tensions no design escapes. Part II walks through <b>fifteen research directions</b>, each with its central question, a timeline of what was tried and how it turned out, what works today, what is still obscure, and phrases you can use when you talk about it. Part III puts it together: a map of the field, the open questions, where your supervisor’s lab sits, how to choose a path, the live debates, and a phrasebook.</p>
+  <div class="grid g3">
+    <div class="card"><h3>I · The stakes</h3><p>Three forces (hardware, data, users), six permanent tensions, a bottleneck that keeps moving, and the cycle in which SQL absorbs every challenger.</p></div>
+    <div class="card"><h3>II · Fifteen directions</h3><p>Engine core, cloud and storage, AI × data, trust and evaluation. Same layout every time, so you can compare them.</p></div>
+    <div class="card"><h3>III · Synthesis</h3><p>A map of maturity against industrial pull, twelve open questions, the lab’s position, how to pick a thesis problem, the debates, the phrasebook.</p></div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--ok)"></i>widely adopted</span>
+    <span><i style="background:var(--warn)"></i>partly adopted</span>
+    <span><i style="background:var(--net)"></i>research</span>
+    <span><i style="background:var(--bad)"></i>faded, failed, still open</span>
+    <span><i style="background:var(--disk)"></i>finding, benchmark, event</span>
+    <span><i style="background:var(--llm)"></i>language models</span>
+  </div>
+  <p class="lede" style="font-size:14px">How to read it: the timelines are selective, not exhaustive, and the status colours (adopted, partly adopted, research, faded) are a judgment of the situation as of late 2026, not a measurement. Recent events (2024–26) are the most likely to change. Builds on every atlas from F1 to 11; each direction slide points to the atlas that explains its mechanics.</p>
+</div>
+</section>
+
+<section class="slide" data-title="I.1 · Three forces that reshape the field" data-demo="st">
+<div class="in">
+  <div class="eyebrow"><b>12 · I The stakes</b> · three forces, fifty years</div>
+  <h2>Hardware, data and users change, and each change calls for new systems</h2>
+  <div class="panel">
+    <svg id="st-svg" viewBox="0 0 1000 390" role="img" aria-label="A grid of eras against hardware, data and workloads, users and interfaces, and the systems that answered"></svg>
+    <div class="formula" id="st-f" hidden></div>
+    <p class="cap" id="st-cap"></p>
+    <div class="ctrls"><button class="btn" id="st-prev">← Previous</button><button class="btn" id="st-next">Next →</button><button class="btn" id="st-auto">▶ Auto</button><button class="btn" id="st-re">↺ Replay step</button><span class="cnt" id="st-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Three forces: <b>hardware</b>, <b>data</b>, <b>users</b>.</li><li>Each shift breaks the old <b>cost model</b>.</li><li>Each era answered with new <b>systems</b>.</li><li>In the 2020s <b>all three changed at once</b>: the field is wide open.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="I.2 · Six permanent tensions" data-demo="tn">
+<div class="in">
+  <div class="eyebrow"><b>12 · I The stakes</b> · trade-offs no design escapes</div>
+  <h2>Every data system is a position on six trade-offs</h2>
+  <div class="panel">
+    <svg id="tn-svg" viewBox="0 0 1000 390" role="img" aria-label="Six tension bars between opposite design goals, each with a marker showing where the field leans today"></svg>
+    <div class="formula" id="tn-f" hidden></div>
+    <p class="cap" id="tn-cap"></p>
+    <div class="ctrls"><button class="btn" id="tn-prev">← Previous</button><button class="btn" id="tn-next">Next →</button><button class="btn" id="tn-auto">▶ Auto</button><button class="btn" id="tn-re">↺ Replay step</button><span class="cnt" id="tn-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Generality</b> vs <b>specialization</b> (“one size fits all?”).</li><li><b>Declarative</b> vs <b>control</b>.</li><li><b>Latency</b> vs <b>cost</b>; <b>freshness</b> vs <b>analytical speed</b>.</li><li><b>Exact</b> vs <b>cheap</b> answers; <b>simplicity</b> vs <b>scale</b>.</li><li>Locate any system or paper on the six bars.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="I.3 · The bottleneck keeps moving" data-demo="bn">
+<div class="in">
+  <div class="eyebrow"><b>12 · I The stakes</b> · from disk to model calls</div>
+  <h2>Each era optimizes a different scarce resource, and the cost model follows</h2>
+  <div class="panel">
+    <svg id="bn-svg" viewBox="0 0 1000 390" role="img" aria-label="Six resources from disk to model calls; the bottleneck of each era is highlighted with its cost model"></svg>
+    <div class="formula" id="bn-f" hidden></div>
+    <p class="cap" id="bn-cap"></p>
+    <div class="ctrls"><button class="btn" id="bn-prev">← Previous</button><button class="btn" id="bn-next">Next →</button><button class="btn" id="bn-auto">▶ Auto</button><button class="btn" id="bn-re">↺ Replay step</button><span class="cnt" id="bn-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Bottleneck: disk → memory → CPU → network and $ → <b>model calls</b>.</li><li>The <b>cost model</b> follows the bottleneck.</li><li>Each move <b>reopens query optimization</b>.</li><li>Model calls: first operator whose output can be <b>wrong</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="I.4 · What goes around comes around" data-demo="cy">
+<div class="in">
+  <div class="eyebrow"><b>12 · I The stakes</b> · challengers and absorption</div>
+  <h2>Challengers arrive with a real need; relational systems absorb the feature</h2>
+  <div class="panel">
+    <svg id="cy-svg" viewBox="0 0 1000 390" role="img" aria-label="Six waves of challengers to the relational model, each absorbed into SQL systems, and the open case of language models"></svg>
+    <div class="formula" id="cy-f" hidden></div>
+    <p class="cap" id="cy-cap"></p>
+    <div class="ctrls"><button class="btn" id="cy-prev">← Previous</button><button class="btn" id="cy-next">Next →</button><button class="btn" id="cy-auto">▶ Auto</button><button class="btn" id="cy-re">↺ Replay step</button><span class="cnt" id="cy-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li><b>What goes around comes around</b>.</li><li>Challengers bring a <b>real need</b>.</li><li>Relational systems <b>absorb the feature</b>: objects, XML, JSON, graphs, vectors.</li><li>Open case: <b>LLMs and agents</b>, absorbed or a new interface above SQL?</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II · The fifteen directions at a glance">
+<div class="in">
+  <div class="eyebrow"><b>12 · II Directions</b> · the map before the territory</div>
+  <h2>Fifteen research directions, in four families</h2>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Query optimization</h3><p>Pick a good plan without a human. Fifty years old; estimation still fails on many joins.</p></div>
+    <div class="card"><h3>2 · Execution and hardware</h3><p>Use all of a machine whose shape keeps changing: vectors, compilation, GPUs, remote memory.</p></div>
+    <div class="card"><h3>3 · Transactions at scale</h3><p>Correct, distributed and fast: Spanner, determinism, HTAP.</p></div>
+    <div class="card"><h3>4 · Graph data</h3><p>Join queries with cycles: WCO joins, adjacency indexes, GQL and SQL/PGQ.</p></div>
+    <div class="card"><h3>5 · Storage and open formats</h3><p>Data moved into open files; the fight moved to the catalog.</p></div>
+    <div class="card"><h3>6 · Cloud-native and serverless</h3><p>Rented hardware: storage and compute apart, cost as the objective.</p></div>
+    <div class="card"><h3>7 · The single-node renaissance</h3><p>Most data fits on one machine: DuckDB, COST, hybrid execution.</p></div>
+    <div class="card"><h3>8 · Learned components</h3><p>Instance-optimized systems: learned indexes, estimators, tuning. The bar is no regressions.</p></div>
+    <div class="card"><h3>9 · Vector search</h3><p>Search by meaning; now a feature of every database. Hybrid queries are hard.</p></div>
+    <div class="card"><h3>10 · Text-to-SQL</h3><p>Solved on benchmarks, unsolved in the enterprise: knowledge, ambiguity, trust.</p></div>
+    <div class="card"><h3>11 · LLMs inside the engine</h3><p>Semantic operators, optimized for cost and accuracy together.</p></div>
+    <div class="card"><h3>12 · Agents as users</h3><p>Many speculative queries from a user that guesses: new interfaces and sharing.</p></div>
+    <div class="card"><h3>13 · Data quality and integration</h3><p>Matching, cleaning, schema mapping; LLMs help, at a cost.</p></div>
+    <div class="card"><h3>14 · Privacy and governance</h3><p>Differential privacy, deletion through every copy, lineage, regulation.</p></div>
+    <div class="card"><h3>15 · Benchmarks and evaluation</h3><p>What a field measures is what it optimizes; LLMs make evaluation itself a research problem.</p></div>
+  </div>
+  <p class="lede" style="font-size:14px">Families: <b>engine core</b> (1–4), <b>cloud and storage</b> (5–7), <b>AI × data</b> (8–12), <b>trust and evaluation</b> (13–15). Every direction slide has the same structure: the question, a timeline (green adopted, amber partly, blue research, red faded, indigo findings), the still-open problems, then four cards.</p>
+</div>
+</section>
+
+<section class="slide" data-title="II.1 · Query optimization" data-demo="qo">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · engine core</b> · direction 1 of 15 · fifty years of attempts</div>
+  <h2>Query optimization: fifty years old, and still not solved</h2>
+  <div class="panel">
+    <svg id="qo-svg" viewBox="0 0 1000 390" role="img" aria-label="Query optimization: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="qo-f" hidden></div>
+    <p class="cap" id="qo-cap"></p>
+    <div class="ctrls"><button class="btn" id="qo-prev">← Previous</button><button class="btn" id="qo-next">Next →</button><button class="btn" id="qo-auto">▶ Auto</button><button class="btn" id="qo-re">↺ Replay step</button><span class="cnt" id="qo-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>The same SQL can run in one second or one hour depending on join order, join algorithms and access paths. Every database ships an optimizer, and its mistakes are the first suspect when performance collapses in production.</p></div>
+    <div class="card"><h3>What works today</h3><p>Cascades-style rule engines; dynamic programming over join orders up to about 10–15 tables, heuristics beyond; histograms, sketches and sampling for estimates; runtime adaptivity (Bloom-filter pushdown, re-optimization, adaptive join choice).</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Estimates for correlated predicates and long join chains; making learned optimizers safe (no regressions) and cheap to train; optimizing for robustness or for cost in dollars; costing operators whose quality varies, such as LLM filters.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Cardinality estimation is the Achilles’ heel of query optimization.”</li><li>“Errors compound exponentially with the number of joins.”</li><li>“We want robust plans, not only optimal ones.”</li><li>“Learned optimizers trade average gains for tail risk.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Selinger et al., <i>Access Path Selection in a Relational DBMS</i> (SIGMOD 1979); Graefe, <i>The Cascades Framework</i> (1995); Leis et al., <i>How Good Are Query Optimizers, Really?</i> (VLDB 2015); Marcus et al., <i>Bao</i> (SIGMOD 2021).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Plans differ by <b>10–1000×</b>; the optimizer chooses.</li><li><b>Cardinality estimation</b> is the weak point.</li><li>JOB (2015): errors are <b>underestimates</b> that <b>compound</b> over joins.</li><li>Learned optimizers: average wins, <b>regressions</b>; Bao <b>steers</b> instead.</li><li>The goal is moving to <b>robustness</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.1b · Why estimation errors explode" data-demo="qe">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · engine core</b> · direction 1, in detail · errors compounding over joins</div>
+  <h2>A small error per join becomes a huge error over many joins, and picks the wrong plan</h2>
+  <div class="ctrls">
+    <div class="ctl" style="max-width:280px"><label>error per join (× too small) <output id="qe-fv"></output></label><input type="range" id="qe-f" min="10" max="100" value="30"></div>
+    <div class="ctl" style="max-width:280px"><label>number of joins <output id="qe-kv"></output></label><input type="range" id="qe-k" min="1" max="12" value="5"></div>
+  </div>
+  <div class="panel">
+    <svg id="qe-svg" viewBox="0 0 1000 300" role="img" aria-label="True and estimated row counts on a log scale, the q-error, and which join algorithm the optimizer picks as a result"></svg>
+    <div class="formula" id="qe-f2"></div>
+    <p class="cap" id="qe-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Estimates assume <b>independence</b> and <b>uniformity</b>.</li><li>Errors <b>multiply</b> along the join chain.</li><li><span data-tex='\text{q-error} = \prod_i f_i'></span></li><li>Underestimate → <b>nested loops</b> on big inputs → disaster.</li><li>Hence: <b>robust</b> plans, adaptive execution.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.2 · Execution engines and hardware" data-demo="ex">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · engine core</b> · direction 2 of 15 · engines chasing hardware</div>
+  <h2>Execution engines: rebuilt every time the hardware changes shape</h2>
+  <div class="panel">
+    <svg id="ex-svg" viewBox="0 0 1000 390" role="img" aria-label="Execution engines and hardware: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="ex-f" hidden></div>
+    <p class="cap" id="ex-cap"></p>
+    <div class="ctrls"><button class="btn" id="ex-prev">← Previous</button><button class="btn" id="ex-next">Next →</button><button class="btn" id="ex-auto">▶ Auto</button><button class="btn" id="ex-re">↺ Replay step</button><span class="cnt" id="ex-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Moore’s law no longer gives free speed: single-core speed has been nearly flat since the mid-2000s. Performance now comes from parallelism (cores, SIMD, GPUs) and from moving fewer bytes. An engine designed for one hardware generation wastes the next.</p></div>
+    <div class="card"><h3>What works today</h3><p>Vectorized and compiled execution are both mainstream (DuckDB, Photon, Velox vectorize; HyPer, Umbra compile); morsel-driven scheduling over all cores; Arrow as a shared columnar layout; reusable engines adopted by many products.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Whether GPUs become the default for analytics, given PCIe transfers and limited GPU memory; scheduling across heterogeneous devices; what CXL memory pools change for buffer management; how far to specialize when hardware generations are short.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Vectorization versus compilation is no longer a war: both are standard.”</li><li>“The free lunch is over: speed comes from parallelism and less data movement.”</li><li>“Composable data systems: build engines from reusable parts.”</li><li>“Move the computation to the data, not the data to the computation.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Boncz et al., <i>MonetDB/X100</i> (CIDR 2005); Neumann, <i>Efficiently Compiling Efficient Query Plans for Modern Hardware</i> (VLDB 2011); Kersten et al., <i>Everything You Always Wanted to Know About Compiled and Vectorized Queries But Were Afraid to Ask</i> (VLDB 2018); Pedreira et al., <i>The Composable Data Management System Manifesto</i> (VLDB 2023).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Clock speed is flat: speed = <b>parallelism</b> + <b>less data movement</b>.</li><li>Volcano: elegant, but <b>per-tuple overhead</b>.</li><li><b>Vectorized</b> (X100) vs <b>compiled</b> (HyPer): both standard now.</li><li><b>Composable</b> engines: Arrow, Velox, DataFusion.</li><li>Hardware can vanish: <b>Optane</b> ended in 2022.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.3 · Transactions at scale and HTAP" data-demo="tx">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · engine core</b> · direction 3 of 15 · consistency vs scale</div>
+  <h2>Transactions at scale: correct, distributed and fast, pick carefully</h2>
+  <div class="panel">
+    <svg id="tx-svg" viewBox="0 0 1000 390" role="img" aria-label="Transactions at scale and HTAP: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="tx-f" hidden></div>
+    <p class="cap" id="tx-cap"></p>
+    <div class="ctrls"><button class="btn" id="tx-prev">← Previous</button><button class="btn" id="tx-next">Next →</button><button class="btn" id="tx-auto">▶ Auto</button><button class="btn" id="tx-re">↺ Replay step</button><span class="cnt" id="tx-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Every payment, booking and stock update runs as a transaction. Spreading them over machines and regions forces a choice between coordination (latency) and weaker guarantees (bugs in the application).</p></div>
+    <div class="card"><h3>What works today</h3><p>Single-node MVCC engines handle most workloads; Spanner-style systems (Spanner, CockroachDB, YugabyteDB) give serializable distributed transactions at higher latency; HTAP products keep a columnar copy next to the row store.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Whether one engine for transactions and analytics beats replication into a warehouse; coordination-free or deterministic designs for general workloads; transactions over lakehouse tables with many concurrent writers.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Consistency is a spectrum, not a switch.”</li><li>“Eventual consistency moves the complexity into the application.”</li><li>“NoSQL dropped transactions to scale; NewSQL brought them back.”</li><li>“Coordination is the enemy of scalability.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Harizopoulos et al., <i>OLTP Through the Looking Glass, and What We Found There</i> (SIGMOD 2008); DeCandia et al., <i>Dynamo</i> (SOSP 2007); Corbett et al., <i>Spanner</i> (OSDI 2012); Thomson et al., <i>Calvin</i> (SIGMOD 2012).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Guarantees cost <b>round trips</b>.</li><li><b>2PC</b> + <b>ARIES</b>: the classic toolkit.</li><li>NoSQL: <b>eventual consistency</b> to scale.</li><li><b>Spanner</b>: global serializable transactions; Calvin: <b>deterministic</b>.</li><li><b>HTAP</b>: one engine, or a replica plus a warehouse?</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.4 · Graph data management" data-demo="gr">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · engine core</b> · direction 4 of 15 · graphs: engines and standards</div>
+  <h2>Graphs: a separate database, or better joins inside relational ones?</h2>
+  <div class="panel">
+    <svg id="gr-svg" viewBox="0 0 1000 390" role="img" aria-label="Graph data management: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="gr-f" hidden></div>
+    <p class="cap" id="gr-cap"></p>
+    <div class="ctrls"><button class="btn" id="gr-prev">← Previous</button><button class="btn" id="gr-next">Next →</button><button class="btn" id="gr-auto">▶ Auto</button><button class="btn" id="gr-re">↺ Replay step</button><span class="cnt" id="gr-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Many valuable questions are about paths and patterns. In SQL they become long chains of self-joins that classic optimizers handle badly, which is why graph engines, graph languages and new join algorithms exist.</p></div>
+    <div class="card"><h3>What works today</h3><p>Native graph databases for traversal-heavy applications; worst-case optimal joins in research systems and some relational engines (Umbra); standard languages (GQL 2024, SQL/PGQ 2023); adjacency index designs tuned to workloads.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Whether graph needs separate engines or graph features inside relational ones (DuckDB and PostgreSQL extensions exist); robust optimization of mixed binary/WCO plans; factorized processing in general engines; combining graph structure with LLM retrieval.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“A graph query is a join query with cycles.”</li><li>“Worst-case optimal joins avoid the intermediate blow-up of binary joins on cyclic patterns.”</li><li>“The standards have arrived (GQL, SQL/PGQ); engines are catching up.”</li><li>“Factorize: keep results compressed as long as possible.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Ngo et al., <i>Worst-Case Optimal Join Algorithms</i> (PODS 2012); Veldhuizen, <i>Leapfrog Triejoin</i> (ICDT 2014); <i>Optimizing Subgraph Queries by Combining Binary and Worst-Case Optimal Joins</i> (VLDB 2019); <i>A+ Indexes: Tunable and Space-Efficient Adjacency Lists in Graph Database Management Systems</i>; Stonebraker and Pavlo, <i>What Goes Around Comes Around… And Around…</i> (SIGMOD Record 2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Graph query = <b>join query with cycles</b>.</li><li>Binary plans can blow up; <b>WCO joins</b> respect the <b>AGM bound</b>.</li><li>Mix <b>binary + WCO</b>; tune <b>adjacency indexes</b>.</li><li>Standards: <b>SQL/PGQ</b> (2023), <b>GQL</b> (2024).</li><li>Open: separate engines, or absorbed by relational ones?</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.5 · Storage and open formats" data-demo="sf">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · cloud and storage</b> · direction 5 of 15 · who owns the data</div>
+  <h2>Storage: data moved out of the database, into open files</h2>
+  <div class="panel">
+    <svg id="sf-svg" viewBox="0 0 1000 390" role="img" aria-label="Storage and open formats: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="sf-f" hidden></div>
+    <p class="cap" id="sf-cap"></p>
+    <div class="ctrls"><button class="btn" id="sf-prev">← Previous</button><button class="btn" id="sf-next">Next →</button><button class="btn" id="sf-auto">▶ Auto</button><button class="btn" id="sf-re">↺ Replay step</button><span class="cnt" id="sf-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Analytical data moved from inside databases to open files on object storage. The format and the catalog now decide which engines can read the data, at what cost, and who customers depend on.</p></div>
+    <div class="card"><h3>What works today</h3><p>Parquet as the default columnar file; Arrow in memory; Iceberg, Delta and Hudi for transactions, schema evolution and time travel; dictionary, run-length and FSST compression with fast decoding.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>A successor to Parquet for random access and ML; interoperable catalogs (Iceberg REST, Unity, Polaris); millions of small files and their metadata; multi-table versioning; multimodal columns.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Storage is commoditized; the battle moved to the catalog.”</li><li>“Open formats decouple data from engines.”</li><li>“Decoding speed matters as much as compression ratio.”</li><li>“A table is a log plus files.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Stonebraker et al., <i>C-Store</i> (VLDB 2005); Armbrust et al., <i>Lakehouse</i> (CIDR 2021); Kuschewski et al., <i>BtrBlocks</i> (SIGMOD 2023); Zeng et al., <i>An Empirical Evaluation of Columnar Storage Formats</i> (VLDB 2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Columns</b> for analytics; <b>rows</b> for transactions.</li><li><b>Parquet</b> on disk, <b>Arrow</b> in memory.</li><li><b>Table formats</b>: Iceberg, Delta, Hudi = log + files.</li><li>The fight moved to the <b>catalog</b>.</li><li>Open: Parquet’s successor for <b>ML</b> and <b>random access</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.6 · Cloud-native and serverless" data-demo="cl">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · cloud and storage</b> · direction 6 of 15 · rented by the second</div>
+  <h2>Cloud-native databases: the bill became part of the design</h2>
+  <div class="panel">
+    <svg id="cl-svg" viewBox="0 0 1000 390" role="img" aria-label="Cloud-native and serverless: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="cl-f" hidden></div>
+    <p class="cap" id="cl-cap"></p>
+    <div class="ctrls"><button class="btn" id="cl-prev">← Previous</button><button class="btn" id="cl-next">Next →</button><button class="btn" id="cl-auto">▶ Auto</button><button class="btn" id="cl-re">↺ Replay step</button><span class="cnt" id="cl-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>The cloud changed the unit of design from the machine to the service. Storage, compute, caching and logging became separate services, and cost became a first-class objective next to latency.</p></div>
+    <div class="card"><h3>What works today</h3><p>Separating storage and compute (Snowflake, BigQuery, Aurora, Socrates); shipping logs instead of pages; auto-scaling and auto-suspend; SSD caches in compute nodes; multi-cluster isolation of workloads.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Optimizers whose objective is money, or a mix of cost and latency; serverless analytics without cold-start and shuffle overheads; workload-aware autoscaling; benchmarks matching real fleets (Redset showed the gap).</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Separate storage and compute, and scale each on its own.”</li><li>“In the cloud, the objective function is cost, not only latency.”</li><li>“The log is the database.”</li><li>“Benchmarks are not workloads.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Dageville et al., <i>The Snowflake Elastic Data Warehouse</i> (SIGMOD 2016); Verbitski et al., <i>Amazon Aurora</i> (SIGMOD 2017); Armenatzoglou et al., <i>Amazon Redshift Re-invented</i> (SIGMOD 2022); van Renen et al., <i>Why TPC Is Not Enough: An Analysis of the Amazon Redshift Fleet</i> (VLDB 2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Cloud: storage is a <b>service</b>, compute is <b>rented</b>.</li><li><b>Separate storage and compute</b> (Snowflake, BigQuery).</li><li>Aurora: <b>the log is the database</b>.</li><li>Redset: <b>real workloads ≠ TPC</b>.</li><li>Open: optimize <b>dollars</b>, not only seconds.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.7 · The single-node renaissance" data-demo="sn">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · cloud and storage</b> · direction 7 of 15 · do you need a cluster?</div>
+  <h2>The single-node renaissance: most data fits on one machine</h2>
+  <div class="panel">
+    <svg id="sn-svg" viewBox="0 0 1000 390" role="img" aria-label="The single-node renaissance: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="sn-f" hidden></div>
+    <p class="cap" id="sn-cap"></p>
+    <div class="ctrls"><button class="btn" id="sn-prev">← Previous</button><button class="btn" id="sn-next">Next →</button><button class="btn" id="sn-auto">▶ Auto</button><button class="btn" id="sn-re">↺ Replay step</button><span class="cnt" id="sn-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Distributed systems pay for coordination, serialization and the network. When the data fits on one machine, an engine designed for that machine can be faster and far simpler.</p></div>
+    <div class="card"><h3>What works today</h3><p>In-process engines (DuckDB, Polars, DataFusion) reading Parquet and Arrow directly; spilling to disk for larger-than-memory work; WebAssembly builds running in the browser; hybrid local plus cloud services.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Which workloads still need distribution; how to split one query between a laptop and the cloud; embedded engines driven by agents issuing thousands of queries; robust out-of-core behaviour.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Your data probably fits in RAM.”</li><li>“Measure the COST: how many cores does your cluster need to beat one thread?”</li><li>“Big data is dead; big compute on modest data is not.”</li><li>“Bring the engine into the application.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> McSherry et al., <i>Scalability! But at what COST?</i> (HotOS 2015); Raasveldt and Mühleisen, <i>DuckDB: an Embeddable Analytical Database</i> (SIGMOD 2019); Tigani, <i>Big Data is Dead</i> (2023 essay).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Clusters cost <b>coordination</b>, network, complexity.</li><li><b>COST</b>: cores needed to beat <b>one thread</b>.</li><li><b>DuckDB</b>: in-process analytics, reads Parquet.</li><li>“<b>Big Data is Dead</b>”: most data is modest.</li><li>Open: <b>hybrid</b> laptop + cloud execution.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.8 · Learned database components" data-demo="ml">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · AI × data</b> · direction 8 of 15 · ML for systems</div>
+  <h2>Learned systems: can components learned from data replace heuristics?</h2>
+  <div class="panel">
+    <svg id="ml-svg" viewBox="0 0 1000 390" role="img" aria-label="Learned database components: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="ml-f" hidden></div>
+    <p class="cap" id="ml-cap"></p>
+    <div class="ctrls"><button class="btn" id="ml-prev">← Previous</button><button class="btn" id="ml-next">Next →</button><button class="btn" id="ml-auto">▶ Auto</button><button class="btn" id="ml-re">↺ Replay step</button><span class="cnt" id="ml-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Heuristics are tuned for the average case; real datasets and workloads are specific. If components can learn the specifics, systems get faster without experts, which is the promise of instance-optimized databases.</p></div>
+    <div class="card"><h3>What works today</h3><p>Learned indexes on read-mostly sorted data; ML predictions for workload management and resource allocation in cloud services; hint-based steering that keeps the classic optimizer as a safety net; automatic tuning of a few important knobs.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Generalization under data and query drift; cost of collecting training data; guarantees and explanations engineers trust; whether LLMs with general database knowledge make per-system models unnecessary.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Instance-optimized systems specialize themselves to the data and workload.”</li><li>“The bar is not average speedup; it is no regressions.”</li><li>“ML works where mistakes are cheap and feedback is fast.”</li><li>“Steer the optimizer; don’t replace it.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Kraska et al., <i>The Case for Learned Index Structures</i> (SIGMOD 2018); Van Aken et al., <i>Automatic Database Management System Tuning Through Large-scale Machine Learning</i> (SIGMOD 2017); Kipf et al., <i>Learned Cardinalities</i> (CIDR 2019); Marcus et al., <i>Bao</i> (SIGMOD 2021).</p>
+  <div class="mem"><h3>Remember</h3><ul><li><b>Instance-optimized</b>: fit this data, this workload.</li><li><b>Learned indexes</b>: model the key CDF, bounded error.</li><li>Works where mistakes are <b>cheap</b> and feedback is <b>fast</b>.</li><li>Bar = <b>no regressions</b>, not average gains.</li><li><b>Steer</b> (Bao) rather than replace.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.9 · Vector search and retrieval" data-demo="vs">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · AI × data</b> · direction 9 of 15 · search by meaning</div>
+  <h2>Vector search: from a research niche to a feature of every database</h2>
+  <div class="panel">
+    <svg id="vs-svg" viewBox="0 0 1000 390" role="img" aria-label="Vector search and retrieval: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="vs-f" hidden></div>
+    <p class="cap" id="vs-cap"></p>
+    <div class="ctrls"><button class="btn" id="vs-prev">← Previous</button><button class="btn" id="vs-next">Next →</button><button class="btn" id="vs-auto">▶ Auto</button><button class="btn" id="vs-re">↺ Replay step</button><span class="cnt" id="vs-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Nearest-neighbour search over billions of embeddings powers search, recommendation and retrieval for LLMs. Approximate indexes trade recall for speed, and the trade-off has to be managed like any other plan choice.</p></div>
+    <div class="card"><h3>What works today</h3><p>Graph indexes (HNSW, DiskANN) plus quantization give high recall at millisecond latency; vector search is a feature of PostgreSQL, Elasticsearch, DuckDB, the cloud warehouses and dedicated systems.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Queries mixing similarity with filters and joins; indexes under heavy updates and deletes; cost-based planning for hybrid queries; end-to-end evaluation (does higher recall give better LLM answers?).</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Vector search became a feature of every database.”</li><li>“Hybrid queries, filters plus similarity, are the hard part.”</li><li>“Approximate indexes trade recall for latency.”</li><li>“Recall is a proxy; answer quality is the goal.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Malkov and Yashunin, <i>HNSW</i> (TPAMI 2018); Subramanya et al., <i>DiskANN</i> (NeurIPS 2019); Patel et al., <i>ACORN</i> (SIGMOD 2024); Pan et al., <i>Survey of Vector Database Management Systems</i> (VLDB Journal 2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Embeddings: <b>similar = close</b>.</li><li><b>Approximate</b> indexes: trade <b>recall</b> for latency.</li><li><b>HNSW</b>, <b>DiskANN</b>: proximity graphs.</li><li>Now a <b>feature of every database</b>.</li><li>Hard part: <b>filters + similarity</b> (hybrid queries).</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.10 · Natural-language interfaces (text-to-SQL)" data-demo="ts">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · AI × data</b> · direction 10 of 15 · the old dream, again</div>
+  <h2>Text-to-SQL: solved on benchmarks, unsolved in the enterprise</h2>
+  <div class="panel">
+    <svg id="ts-svg" viewBox="0 0 1000 390" role="img" aria-label="Natural-language interfaces (text-to-SQL): the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="ts-f" hidden></div>
+    <p class="cap" id="ts-cap"></p>
+    <div class="ctrls"><button class="btn" id="ts-prev">← Previous</button><button class="btn" id="ts-next">Next →</button><button class="btn" id="ts-auto">▶ Auto</button><button class="btn" id="ts-re">↺ Replay step</button><span class="cnt" id="ts-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Natural-language access would let anyone in an organization query its data. LLMs made it plausible; the question is now reliability on real schemas, real vocabulary and real questions.</p></div>
+    <div class="card"><h3>What works today</h3><p>LLMs with schema linking, few-shot examples and self-correction score highly on Spider-style benchmarks; agent pipelines explore the database; products pair LLMs with semantic layers (metrics, synonyms, verified queries).</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Enterprise workflows (Spider 2.0: 21.3% for an o1-preview agent); ambiguous questions; evaluation beyond execution match, the motivation of <i>SQLMorph</i>; capturing organizational knowledge and improving continuously, the motivation of <i>GenEdit</i>.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“The bottleneck is knowledge, not syntax.”</li><li>“Benchmarks are saturated; the enterprise is the new frontier.”</li><li>“Execution accuracy rewards lucky queries.”</li><li>“A semantic layer is how a business teaches the model its language.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Yu et al., <i>Spider</i> (EMNLP 2018); Li et al., <i>BIRD</i> (NeurIPS 2023); Lei et al., <i>Spider 2.0</i> (ICLR 2025); <i>GenEdit: Compounding Operators and Continuous Improvement to Tackle Text-to-SQL in the Enterprise</i>; <i>SQLMorph: Query Mutation and Fine-Grained Metrics for Text-to-SQL Evaluation</i>.</p>
+  <div class="mem"><h3>Remember</h3><ul><li>A 1970s dream; LLMs made it <b>work on benchmarks</b>.</li><li>Spider → BIRD → <b>Spider 2.0</b> (21% vs 91%).</li><li>Bottleneck: <b>knowledge</b>, not syntax.</li><li><b>Execution accuracy</b> ≠ correctness.</li><li>Open: <b>ambiguity</b>, <b>trust</b>, <b>evaluation</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.11 · LLMs inside the query engine" data-demo="se">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · AI × data</b> · direction 11 of 15 · the model as an operator</div>
+  <h2>LLMs inside the engine: optimizing a model call like a join</h2>
+  <div class="panel">
+    <svg id="se-svg" viewBox="0 0 1000 390" role="img" aria-label="LLMs inside the query engine: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="se-f" hidden></div>
+    <p class="cap" id="se-cap"></p>
+    <div class="ctrls"><button class="btn" id="se-prev">← Previous</button><button class="btn" id="se-next">Next →</button><button class="btn" id="se-auto">▶ Auto</button><button class="btn" id="se-re">↺ Replay step</button><span class="cnt" id="se-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Putting the model inside the query engine turns “call an LLM on every row” into an optimization problem: which rows, which model, which order, which batch size, with which accuracy target.</p></div>
+    <div class="card"><h3>What works today</h3><p>LLM functions in every major warehouse; semantic operators (filter, map, join, aggregate by prompt); batching, deduplication and caching; cascades with cheap proxy models; relational filters pushed below model calls.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Cost models when quality varies by model, prompt and data; statistical guarantees for whole pipelines; optimization across prompts (rewriting, decomposition); stable benchmarks as models change.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Semantic operators are relational operators whose predicate is a prompt.”</li><li>“The new cost model counts tokens, dollars and accuracy.”</li><li>“Cascade: ask the cheap model first, the expensive one when unsure.”</li><li>“Push the cheap relational filter below the expensive semantic one.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Patel et al., <i>Semantic Operators</i> (LOTUS, 2024); Liu et al., <i>Palimpzest</i> (CIDR 2025); Shankar et al., <i>DocETL</i> (2024); <i>Beyond Quacking: Deep Integration of Language Models and RAG into DuckDB</i>; FFX (SIGMOD 2026); SemBench (2025).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Model as an <b>operator</b>; the optimizer decides calls.</li><li><b>Semantic operators</b>: predicate = prompt.</li><li>Cost = <b>tokens</b>, <b>dollars</b>, <b>accuracy</b>.</li><li><b>Cascades</b>, batching, caching, filters first.</li><li>Open: optimizing with <b>uncertain quality</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.12 · Agents as database users" data-demo="ag">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · AI × data</b> · direction 12 of 15 · a user that guesses</div>
+  <h2>Agents: when the main user of the database is a program that guesses</h2>
+  <div class="panel">
+    <svg id="ag-svg" viewBox="0 0 1000 390" role="img" aria-label="Agents as database users: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="ag-f" hidden></div>
+    <p class="cap" id="ag-cap"></p>
+    <div class="ctrls"><button class="btn" id="ag-prev">← Previous</button><button class="btn" id="ag-next">Next →</button><button class="btn" id="ag-auto">▶ Auto</button><button class="btn" id="ag-re">↺ Replay step</button><span class="cnt" id="ag-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>If agents become the heaviest users of databases, systems must handle bursts of redundant, exploratory queries, answer approximately when that is enough, and stay safe when an agent can write.</p></div>
+    <div class="card"><h3>What works today</h3><p>Standard tool protocols (MCP); text-to-SQL inside agent loops; copy-on-write branches as sandboxes; read-only roles, quotas and audit logs.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Interfaces designed for agents; sharing work across redundant probes; approximate answers good enough to steer; feedback from the system that steers the agent; governance when agents write.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Design for agents first.”</li><li>“Agentic speculation: high-volume, redundant, exploratory queries.”</li><li>“Branch, try, discard: the database as a sandbox.”</li><li>“The database should steer the agent, not only answer it.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Yao et al., <i>ReAct</i> (ICLR 2023); <i>Supporting Our AI Overlords: Redesigning Data Systems to be Agent-First</i> (CIDR 2026); Model Context Protocol specification (2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Agents <b>explore</b>: many, redundant, speculative queries.</li><li><b>MCP</b> standardizes tool access.</li><li><b>Branching</b> = safe sandboxes.</li><li>Agentic speculation: <b>scale, heterogeneity, redundancy, steerability</b>.</li><li>Open: the <b>interface</b> itself.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.13 · Data quality and integration" data-demo="dq">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · trust and evaluation</b> · direction 13 of 15 · messy data</div>
+  <h2>Data quality and integration: the unglamorous part that decides everything</h2>
+  <div class="panel">
+    <svg id="dq-svg" viewBox="0 0 1000 390" role="img" aria-label="Data quality and integration: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="dq-f" hidden></div>
+    <p class="cap" id="dq-cap"></p>
+    <div class="ctrls"><button class="btn" id="dq-prev">← Previous</button><button class="btn" id="dq-next">Next →</button><button class="btn" id="dq-auto">▶ Auto</button><button class="btn" id="dq-re">↺ Replay step</button><span class="cnt" id="dq-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Analytics and AI quality is bounded by data quality. Integration (matching entities, aligning schemas, repairing values) is the work behind every reliable dashboard or model.</p></div>
+    <div class="card"><h3>What works today</h3><p>Rule-based checks and ETL; blocking plus learned matchers for entity resolution; pre-trained language models for matching and column typing; LLMs proposing transformations that humans confirm.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Scaling LLM-based wrangling to millions of rows at acceptable cost; measuring quality without labels; carrying uncertainty into query answers; capturing knowledge that lives in people’s heads.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Garbage in, garbage out, and LLMs make the garbage fluent.”</li><li>“Entity resolution: blocking first, matching second.”</li><li>“Data quality is a property of a use, not of a dataset.”</li><li>“The human is the expensive oracle; ask wisely.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Fellegi and Sunter, <i>A Theory for Record Linkage</i> (JASA 1969); Rekatsinas et al., <i>HoloClean</i> (VLDB 2017); Li et al., <i>Ditto</i> (VLDB 2021); Narayan et al., <i>Can Foundation Models Wrangle Your Data?</i> (VLDB 2023).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Quality of results ≤ <b>quality of data</b>.</li><li>Entity resolution: <b>blocking</b>, then <b>matching</b>.</li><li>LMs and LLMs are strong <b>matchers</b>.</li><li>Open: <b>cost</b> at scale, no <b>ground truth</b>.</li><li>Humans as <b>expensive oracles</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.14 · Privacy, governance and trust" data-demo="pv">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · trust and evaluation</b> · direction 14 of 15 · data about people</div>
+  <h2>Privacy and governance: data about people, under law</h2>
+  <div class="panel">
+    <svg id="pv-svg" viewBox="0 0 1000 390" role="img" aria-label="Privacy, governance and trust: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="pv-f" hidden></div>
+    <p class="cap" id="pv-cap"></p>
+    <div class="ctrls"><button class="btn" id="pv-prev">← Previous</button><button class="btn" id="pv-next">Next →</button><button class="btn" id="pv-auto">▶ Auto</button><button class="btn" id="pv-re">↺ Replay step</button><span class="cnt" id="pv-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>Personal data is regulated: deletion on request, use only for stated purposes, explanations of automated decisions. Databases, logs, backups, caches and trained models all hold copies.</p></div>
+    <div class="card"><h3>What works today</h3><p>Differential privacy for published statistics (US Census 2020; telemetry at Apple and Google); access control, masking and auditing in every major system; encryption at rest and in transit; some trusted-execution deployments.</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Differentially private SQL for interactive analysts under a budget; proving deletion through backups, logs, caches and models; affordable fine-grained lineage; what LLMs trained or prompted on private tables can leak.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Anonymization is a promise that keeps being broken.”</li><li>“Differential privacy turns privacy into a budget.”</li><li>“The right to be forgotten meets the log that never forgets.”</li><li>“Lineage is the backbone of governance.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Sweeney, <i>k-Anonymity</i> (2002); Dwork et al., <i>Calibrating Noise to Sensitivity in Private Data Analysis</i> (TCC 2006); Narayanan and Shmatikov, <i>Robust De-anonymization of Large Sparse Datasets</i> (S&amp;P 2008); Bourtoule et al., <i>Machine Unlearning</i> (S&amp;P 2021).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>Removing names ≠ anonymous (<b>Netflix</b> 2008).</li><li><b>Differential privacy</b>: ε bounds one person’s influence.</li><li>Deployed: <b>US Census 2020</b>, Apple, Google.</li><li><b>GDPR</b>: right to erasure, through every copy.</li><li>Open: DP for <b>interactive SQL</b>, <b>lineage</b>, LLM leaks.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="II.15 · Benchmarks and evaluation" data-demo="bm">
+<div class="in">
+  <div class="eyebrow"><b>12 · II · trust and evaluation</b> · direction 15 of 15 · how we know</div>
+  <h2>Benchmarks: what a field measures is what it optimizes</h2>
+  <div class="panel">
+    <svg id="bm-svg" viewBox="0 0 1000 390" role="img" aria-label="Benchmarks and evaluation: the question, a timeline of attempts coloured by outcome, and what is still open"></svg>
+    <div class="formula" id="bm-f" hidden></div>
+    <p class="cap" id="bm-cap"></p>
+    <div class="ctrls"><button class="btn" id="bm-prev">← Previous</button><button class="btn" id="bm-next">Next →</button><button class="btn" id="bm-auto">▶ Auto</button><button class="btn" id="bm-re">↺ Replay step</button><span class="cnt" id="bm-n"></span></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>The stake</h3><p>What a community measures becomes what it optimizes. Benchmarks are infrastructure: building a good one is a respected contribution, and an unrealistic one can misdirect years of work.</p></div>
+    <div class="card"><h3>What works today</h3><p>Standard suites (TPC-H, TPC-DS, JOB) with published rules; artifact evaluation and reproducibility badges at SIGMOD and VLDB; fleet studies from cloud providers (Redset).</p></div>
+    <div class="card"><h3>What is still obscure</h3><p>Benchmarks with realistic skew, repetition and query mixes; evaluating LLM-based components whose outputs vary and whose training data may contain the benchmark; reporting cost and quality together; noisy gold labels.</p></div>
+    <div class="card"><h3>Say it like this</h3><ul style="padding-left:18px"><li>“Benchmarks are not workloads.”</li><li>“Report variance, not one number.”</li><li>“Compare against a well-tuned baseline, or don’t compare.”</li><li>“Every benchmark eventually gets overfitted.”</li></ul></div>
+  </div>
+  <p class="lede" style="font-size:13.5px;margin-top:10px"><b>Key reading:</b> Bitton, DeWitt and Turbyfill, <i>Benchmarking Database Systems: A Systematic Approach</i> (VLDB 1983); Leis et al. (VLDB 2015); Raasveldt et al., <i>Fair Benchmarking Considered Difficult</i> (DBTest 2018); van Renen et al., <i>Why TPC Is Not Enough</i> (VLDB 2024).</p>
+  <div class="mem"><h3>Remember</h3><ul><li>What you <b>measure</b> is what you <b>optimize</b>.</li><li>TPC-H shaped engines; <b>JOB</b> exposed real errors.</li><li><b>Fair benchmarking</b>: tuned baselines, variance.</li><li><b>Redset</b>: real fleets ≠ TPC.</li><li>LLM era: <b>noisy labels</b>, <b>contamination</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="III.1 · A map of the field" data-demo="mp">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · maturity against industrial pull</div>
+  <h2>Where each direction stands: how settled, and how much industry wants it</h2>
+  <div class="ctrls">
+    <button class="btn" id="mp-all">all</button><button class="btn" id="mp-core">engine core</button><button class="btn" id="mp-cloud">cloud and storage</button><button class="btn" id="mp-ai">AI × data</button><button class="btn" id="mp-trust">trust and evaluation</button>
+  </div>
+  <div class="panel">
+    <svg id="mp-svg" viewBox="0 0 1000 340" role="img" aria-label="Fifteen research directions placed by how settled their solutions are and how strongly industry pulls on them; click a bubble for its summary"></svg>
+    <p class="cap" id="mp-cap"></p>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Axes: <b>how settled</b> vs <b>industrial pull</b>.</li><li><b>Hot and open</b>: LLMs in the engine, agents, text-to-SQL.</li><li><b>Textbook</b>: execution, transactions.</li><li>Long-term: learned components, benchmarks, graphs.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="III.2 · Twelve open questions">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · what is still obscure, across directions</div>
+  <h2>Twelve questions nobody has fully answered</h2>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Robust optimization</h3><p>How do we guarantee no catastrophic plan when estimates are wrong, instead of chasing the best plan when they are right? <i>(directions 1, 8)</i></p></div>
+    <div class="card"><h3>2 · Uncertain operators</h3><p>How should an optimizer reason about operators whose quality, not only cost, is uncertain: LLM calls, approximate indexes, learned components? <i>(9, 11)</i></p></div>
+    <div class="card"><h3>3 · Cost in dollars</h3><p>What is the right objective when compute is rented: latency, dollars, or a negotiated mix, and who sets the exchange rate? <i>(6, 11)</i></p></div>
+    <div class="card"><h3>4 · The interface after SQL</h3><p>Is SQL the long-term interface for LLMs and agents, an intermediate language they write, or something that will be replaced? <i>(10, 12)</i></p></div>
+    <div class="card"><h3>5 · Trustworthy answers</h3><p>How does a non-expert know that an answer from natural language is correct, and when should the system refuse or ask back? <i>(10, 13)</i></p></div>
+    <div class="card"><h3>6 · Evaluation with LLMs</h3><p>How do we evaluate components whose outputs vary, whose labels are noisy, and whose training data may contain the benchmark? <i>(10, 15)</i></p></div>
+    <div class="card"><h3>7 · Specialize or absorb?</h3><p>Do graph, vector and semantic workloads need specialized engines, or will general relational engines absorb them again? <i>(4, 9)</i></p></div>
+    <div class="card"><h3>8 · Heterogeneous hardware</h3><p>How should one query be planned across CPUs, GPUs, remote memory and object storage, when the hardware mix changes every few years? <i>(2, 6)</i></p></div>
+    <div class="card"><h3>9 · Where to compute</h3><p>Laptop, single server, cluster or serverless: how should a system choose, and split one query across them? <i>(6, 7)</i></p></div>
+    <div class="card"><h3>10 · Serving agents</h3><p>How do we share work across thousands of redundant, speculative queries, and steer the agents that send them? <i>(12)</i></p></div>
+    <div class="card"><h3>11 · Deletion and lineage</h3><p>How do we prove that a person’s data is gone from tables, logs, caches, indexes and trained models? <i>(14)</i></p></div>
+    <div class="card"><h3>12 · Real workloads</h3><p>What do real workloads look like (skew, repetition, query mixes, agent traffic), and how do we benchmark against them without private data? <i>(6, 15)</i></p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="III.3 · Where the lab’s recent work sits" data-demo="lb">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · from paper titles to a common thread</div>
+  <h2>Three lines of work, one thread: declarative access plus optimization, for harder operators</h2>
+  <div class="panel">
+    <svg id="lb-svg" viewBox="0 0 1000 390" role="img" aria-label="Recent paper titles grouped into three themes, linked to a common thread and to open questions"></svg>
+    <div class="formula" id="lb-f" hidden></div>
+    <p class="cap" id="lb-cap"></p>
+    <div class="ctrls"><button class="btn" id="lb-prev">← Previous</button><button class="btn" id="lb-next">Next →</button><button class="btn" id="lb-auto">▶ Auto</button><button class="btn" id="lb-re">↺ Replay step</button><span class="cnt" id="lb-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Graphs: <b>binary + WCO joins</b>, <b>A+ indexes</b>.</li><li>NL access: <b>GenEdit</b> (enterprise), <b>SQLMorph</b> (evaluation).</li><li>LLM operators: <b>Flock</b> (Beyond Quacking), <b>FFX</b>.</li><li>Thread: <b>declarative + optimizer + measurable correctness</b>, for harder operators.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="III.4 · Choosing a research path" data-demo="rp">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · from a topic to a thesis problem</div>
+  <h2>A good problem passes five filters, and fits in two sentences</h2>
+  <div class="panel">
+    <svg id="rp-svg" viewBox="0 0 1000 390" role="img" aria-label="Five kinds of contribution, five filters for a research problem with a worked example, common pitfalls and a pitch template"></svg>
+    <div class="formula" id="rp-f" hidden></div>
+    <p class="cap" id="rp-cap"></p>
+    <div class="ctrls"><button class="btn" id="rp-prev">← Previous</button><button class="btn" id="rp-next">Next →</button><button class="btn" id="rp-auto">▶ Auto</button><button class="btn" id="rp-re">↺ Replay step</button><span class="cnt" id="rp-n"></span></div>
+  </div>
+  <div class="mem"><h3>Remember</h3><ul><li>Contribution kinds: <b>system</b>, <b>technique</b>, <b>benchmark</b>, <b>analysis</b>, <b>theory</b>.</li><li>Filters: <b>pain</b>, <b>lever</b>, <b>metric</b>, <b>lesson</b>, <b>timing</b>.</li><li>Pitfalls: solution without problem, benchmark overfitting, no insight, racing industry.</li><li>Pitch in <b>two sentences</b>.</li></ul></div>
+</div>
+</section>
+
+<section class="slide" data-title="III.5 · The live debates">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · positions you should be able to argue</div>
+  <h2>Eight debates, with the best argument on each side</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Is SQL the right interface for LLMs and agents?</h3><p><b>Yes:</b> it is precise, checkable, optimizable, and models write it well; the database can verify and explain it. <b>No:</b> SQL forces the model to resolve ambiguity silently; agents need richer, approximate, conversational interfaces.</p></div>
+    <div class="card"><h3>Are learned components worth it?</h3><p><b>Yes:</b> workloads are specific and repetitive; learning wins where heuristics are blind. <b>No:</b> training cost, drift and tail regressions outweigh average gains; robust classic methods are “good enough”.</p></div>
+    <div class="card"><h3>Is big data dead?</h3><p><b>Yes:</b> most queries touch small data; one server or a laptop suffices and is far simpler. <b>No:</b> the largest workloads (logs, ML training data, multimodal data) keep growing, and they set the hardest problems.</p></div>
+    <div class="card"><h3>Do graphs need their own engines?</h3><p><b>Yes:</b> traversals and cyclic patterns need different storage and joins. <b>No:</b> WCO joins and SQL/PGQ inside relational engines give the same power without another system.</p></div>
+    <div class="card"><h3>Is a vector database a product or a feature?</h3><p><b>Product:</b> billion-scale indexes with updates and filters need dedicated design. <b>Feature:</b> every major database added vector search; the data and the filters already live there.</p></div>
+    <div class="card"><h3>Should a database trust model output?</h3><p><b>Yes, with guarantees:</b> cascades and sampling give statistical accuracy targets. <b>No:</b> results that can be wrong break the contract of a database; model outputs should be labelled, not mixed in silently.</p></div>
+    <div class="card"><h3>Open formats or integrated systems?</h3><p><b>Open:</b> no lock-in, many engines, cheap storage. <b>Integrated:</b> one system controls layout, statistics and caching, and is faster and simpler to operate.</p></div>
+    <div class="card"><h3>Benchmarks or real workloads?</h3><p><b>Benchmarks:</b> shared, reproducible, comparable. <b>Workloads:</b> benchmarks drift from reality and get overfitted; fleet data such as Redset shows what matters.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="III.6 · Phrasebook">
+<div class="in">
+  <div class="eyebrow"><b>12 · III Synthesis</b> · phrases to use in talks, meetings and reviews</div>
+  <h2>A phrasebook for the field (with French equivalents)</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Framing the stakes · <i>poser les enjeux</i></h3><ul style="padding-left:18px">
+      <li>“The bottleneck has moved from I/O to …” · <i>le goulot d’étranglement s’est déplacé vers …</i></li>
+      <li>“The cost model no longer matches the hardware.” · <i>le modèle de coût ne correspond plus au matériel</i></li>
+      <li>“In the cloud, the objective is cost, not only latency.” · <i>dans le cloud, on optimise le coût</i></li>
+      <li>“Data has gravity; move the computation to it.” · <i>déplacer le calcul vers les données</i></li>
+      <li>“Every new operator reopens query optimization.” · <i>chaque nouvel opérateur rouvre l’optimisation</i></li></ul></div>
+    <div class="card"><h3>Naming the trade-off · <i>nommer le compromis</i></h3><ul style="padding-left:18px">
+      <li>“We trade recall for latency.” · <i>on échange du rappel contre de la latence</i></li>
+      <li>“Robust, not optimal.” · <i>robuste plutôt qu’optimal</i></li>
+      <li>“Average gains versus tail risk.” · <i>gains moyens contre risque de queue</i></li>
+      <li>“Coordination is the enemy of scalability.” · <i>la coordination limite le passage à l’échelle</i></li>
+      <li>“Declarative interface, optimizable execution.” · <i>interface déclarative, exécution optimisable</i></li></ul></div>
+    <div class="card"><h3>Critiquing a paper · <i>critiquer un article</i></h3><ul style="padding-left:18px">
+      <li>“Was the baseline tuned?” · <i>la référence était-elle bien réglée ?</i></li>
+      <li>“Benchmarks are not workloads.” · <i>un benchmark n’est pas une charge réelle</i></li>
+      <li>“Report variance, not one number.” · <i>rapporter la variance</i></li>
+      <li>“Execution match is not correctness.” · <i>même résultat ne veut pas dire requête correcte</i></li>
+      <li>“What is the COST of this system?” · <i>combien de cœurs pour battre un seul fil ?</i></li></ul></div>
+    <div class="card"><h3>AI × data · <i>IA et données</i></h3><ul style="padding-left:18px">
+      <li>“Semantic operators: the predicate is a prompt.” · <i>le prédicat est une consigne</i></li>
+      <li>“The cost model counts tokens, dollars and accuracy.” · <i>jetons, dollars et exactitude</i></li>
+      <li>“The bottleneck is knowledge, not syntax.” · <i>le verrou est la connaissance, pas la syntaxe</i></li>
+      <li>“Agentic speculation: many, redundant, exploratory queries.” · <i>spéculation agentique</i></li>
+      <li>“Garbage in, garbage out, and LLMs make it fluent.” · <i>les LLM rendent l’erreur crédible</i></li></ul></div>
+    <div class="card"><h3>Positioning your work · <i>positionner son travail</i></h3><ul style="padding-left:18px">
+      <li>“Prior work assumes X; that no longer holds because Y.” · <i>les travaux antérieurs supposent X</i></li>
+      <li>“We make the trade-off explicit and tunable.” · <i>rendre le compromis explicite et réglable</i></li>
+      <li>“The lesson generalizes beyond our system.” · <i>la leçon dépasse notre système</i></li>
+      <li>“We close the gap between benchmark and practice.” · <i>réduire l’écart benchmark–pratique</i></li>
+      <li>“This is complementary to, not competing with, …” · <i>complémentaire plutôt que concurrent</i></li></ul></div>
+    <div class="card"><h3>The long view · <i>la perspective longue</i></h3><ul style="padding-left:18px">
+      <li>“What goes around comes around.” · <i>les idées reviennent</i></li>
+      <li>“SQL absorbs its challengers.” · <i>SQL absorbe ses concurrents</i></li>
+      <li>“The free lunch is over.” · <i>la fin des gains gratuits</i></li>
+      <li>“Storage is commoditized; the catalog is the battleground.” · <i>le catalogue est le nouvel enjeu</i></li>
+      <li>“Design for agents first.” · <i>concevoir d’abord pour les agents</i></li></ul></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="The field: summary">
+<div class="in">
+  <div class="eyebrow"><b>12 · summary</b> · the thread through this atlas</div>
+  <h2>The field in six sentences</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Forces</h3><p>Hardware, data and users keep changing; each shift invalidates old cost models and calls for new systems.</p></div>
+    <div class="card"><h3>Tensions</h3><p>Generality vs specialization, declarative vs control, latency vs cost, freshness vs speed, accuracy vs cost, simplicity vs scale.</p></div>
+    <div class="card"><h3>Cycle</h3><p>Challengers bring real needs; relational systems absorb the features. LLMs and agents are the open case.</p></div>
+    <div class="card"><h3>Engine core</h3><p>Optimization still fails on estimates; engines chase hardware; transactions trade coordination for scale; graphs are joins with cycles.</p></div>
+    <div class="card"><h3>Cloud and AI</h3><p>Open formats, storage–compute separation, cost as objective; models become operators and agents become users.</p></div>
+    <div class="card"><h3>Trust</h3><p>Data quality, privacy and evaluation decide whether any of it can be believed; LLMs make all three harder.</p></div>
+  </div>
+</div>
+</section>
+
+<section class="slide" data-title="Recall">
+<div class="in">
+  <div class="eyebrow"><b>12 · recall</b> · answer in your head, then open</div>
+  <h2>Check yourself</h2>
+  <div class="recall">
+    <details><summary>Name the three forces that keep reshaping data systems, with one example each.</summary><p>Hardware (multicore and flat clock speeds → vectorized and parallel engines), data and workloads (web-scale logs → MapReduce; text and images → semantic operators), users (analysts → BI; non-experts and agents → natural language and agent-first systems).</p></details>
+    <details><summary>Why is query optimization still open after fifty years?</summary><p>Cardinality estimates on correlated data and long join chains are wrong by orders of magnitude (JOB, 2015), errors compound over joins, learned fixes regress on some queries, and new operator types need new cost models.</p></details>
+    <details><summary>What does “SQL absorbs its challengers” mean? Give three examples.</summary><p>A new data model brings a real need, then relational systems add the feature: objects → user-defined types; XML → SQL/XML; NoSQL documents → JSON columns; graphs → SQL/PGQ; vectors → pgvector.</p></details>
+    <details><summary>How did the bottleneck move, and how did cost models follow?</summary><p>Disk I/O (count page I/Os) → memory (cache misses) → CPU (instructions per tuple) → network and dollars (bytes shuffled, machine-seconds) → model calls (tokens, price, accuracy).</p></details>
+    <details><summary>What did Spider 2.0 show?</summary><p>On enterprise text-to-SQL workflows, an o1-preview agent solved 21.3% of tasks, against 91.2% on Spider 1.0 and 73.0% on BIRD: benchmarks were saturated, enterprise reality is not.</p></details>
+    <details><summary>What makes optimizing LLM operators different from classic operators?</summary><p>Their output quality is uncertain and varies by model, prompt and data; cost is in tokens and dollars; so the optimizer must trade cost against accuracy, often with probabilistic guarantees.</p></details>
+    <details><summary>What is agentic speculation, and its four traits?</summary><p>The query traffic of LLM agents exploring a database: scale, heterogeneity, redundancy and steerability (<i>Supporting Our AI Overlords</i>, CIDR 2026).</p></details>
+    <details><summary>Why is the catalog the new battleground in storage?</summary><p>Data now lives in open files any engine can read; whoever controls the table metadata (which files make a table, permissions, statistics) controls access, governance and performance.</p></details>
+    <details><summary>What is the bar for learned database components to be adopted?</summary><p>Not average speedup but no regressions, cheap retraining and explanations; they succeed where mistakes are cheap and feedback is fast (e.g. workload management).</p></details>
+    <details><summary>State the differential privacy guarantee in words.</summary><p>The probability of any output changes by at most a factor e<sup>ε</sup> when one person’s data is added or removed, so the output reveals little about any individual.</p></details>
+    <details><summary>Give the five filters for a research problem.</summary><p>A real pain (who suffers), a new lever (what changed), a measurable goal (metric and baseline), a general lesson, and good timing relative to industry.</p></details>
+    <details><summary>Describe the common thread of the lab’s recent work, in one sentence.</summary><p>Keep declarative access and optimization, and extend them to harder operators and users: cyclic graph joins, natural-language questions, and language-model calls inside the engine.</p></details>
+  </div>
+</div>
+</section>
+
+
+</div>
+
+<nav class="navbar" aria-label="Slide navigation">
+  <div class="prog" id="prog"></div>
+  <button class="btn" id="prev" aria-label="Previous slide">←</button>
+  <span class="ttl" id="ttl"></span>
+  <span class="cnt2" id="cnt"></span>
+  <select id="speed" aria-label="Animation speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+  <button class="btn" id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+(()=>{
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=1;
+const NS='http://www.w3.org/2000/svg';
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const tx=(src,display)=>{ try{ return katex.renderToString(src,{throwOnError:false,displayMode:!!display}); }catch(e){ return '<code>'+src.replace(/</g,'&lt;')+'</code>'; } };
+$$('[data-tex]').forEach(el=>{ el.innerHTML=tx(el.dataset.tex,el.classList.contains('formula')); });
+function S(tag,attrs,parent,txt){ const e=document.createElementNS(NS,tag); for(const k in (attrs||{})) e.setAttribute(k,attrs[k]); if(txt!=null) e.textContent=txt; if(parent) parent.appendChild(e); return e; }
+function box(p,x,y,w,h,o={}){ return S('rect',{x,y,width:w,height:h,rx:o.rx??8,fill:o.fill||'var(--surface)',stroke:o.stroke||'var(--line)','stroke-width':o.sw??1.5},p); }
+function label(p,x,y,t,o={}){ return S('text',{x,y,'font-size':o.size||11,fill:o.fill||'var(--muted)','text-anchor':o.anchor||'start','font-weight':o.weight||500,'letter-spacing':o.ls||0},p,t); }
+function arrowDef(svg,id,color){ const d=S('defs',{},svg); const m=S('marker',{id,viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d); S('path',{d:'M0 0L10 5L0 10z',fill:color||'var(--muted)'},m); }
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mv=(el,x,y)=>el.setAttribute('transform',`translate(${x},${y})`);
+function at(pts,u){ const L=[0]; for(let i=1;i<pts.length;i++) L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const d=Math.max(0,Math.min(1,u))*L[L.length-1]; let i=1; while(i<pts.length-1&&L[i]<d) i++; const s=(d-L[i-1])/((L[i]-L[i-1])||1); return [lerp(pts[i-1][0],pts[i][0],s),lerp(pts[i-1][1],pts[i][1],s)]; }
+
+/* Animation contexts: every run gets its own context; starting a new run makes the old one inert. */
+function Anim(){ let gen=0; const never=()=>new Promise(()=>{});
+  return { stop(){ gen++; }, ctx(){ const g=++gen; const c={ fast:false, live:()=>g===gen,
+    tw(dur,fn,lin){ if(g!==gen) return never(); if(c.fast||RM||dur<=0){ fn(1); return Promise.resolve(); }
+      return new Promise(res=>{ const D=dur/SPEED, t0=performance.now(); const loop=now=>{ if(g!==gen) return; const k=Math.min(1,(now-t0)/D); fn(lin?k:ease(k)); if(k<1) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); }); },
+    wait(ms){ if(g!==gen) return never(); if(c.fast||RM) return Promise.resolve(); return new Promise(res=>setTimeout(()=>{ if(g===gen) res(); },ms/SPEED)); },
+    along(dur,pts,set,lin){ return c.tw(dur,k=>{ const [x,y]=at(pts,k); set(x,y); },lin); } }; return c; } }; }
+
+function Stepper(pfx,steps,reset){ const A=Anim(); let cur=0, auto=false; const cap=$('#'+pfx+'-cap'), cnt=$('#'+pfx+'-n'), ab=$('#'+pfx+'-auto');
+  function ui(){ cap.innerHTML=steps[cur].cap; cnt.textContent=`step ${cur+1} / ${steps.length}`; ab.textContent=auto?'❚❚ Pause':'▶ Auto'; ab.classList.toggle('on',auto); }
+  async function go(k){ cur=Math.max(0,Math.min(steps.length-1,k)); const c=A.ctx(); reset(); ui(); c.fast=true;
+    for(let i=0;i<cur;i++){ await steps[i].run(c); if(!c.live()) return; }
+    c.fast=false; await steps[cur].run(c); if(!c.live()) return;
+    if(auto){ if(cur<steps.length-1){ await c.wait(2600); go(cur+1); } else { auto=false; ui(); } } }
+  $('#'+pfx+'-prev').onclick=()=>{ auto=false; go(cur-1); };
+  $('#'+pfx+'-next').onclick=()=>{ auto=false; go(cur+1); };
+  $('#'+pfx+'-re').onclick=()=>go(cur);
+  ab.onclick=()=>{ auto=!auto; if(auto) go(cur===steps.length-1?0:cur+1); else { A.stop(); ui(); } };
+  return { enter(){ auto=false; go(0); }, leave(){ A.stop(); auto=false; } }; }
+
+const demos={};
+
+/* shared helpers */
+function rng(s){ return ()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+document.head.insertAdjacentHTML('beforeend','<style>svg text{white-space:pre}</style>');
+function fmla(id){ const el=$('#'+id); return src=>{ el.hidden=!src; el.innerHTML=src?tx(src,true):''; }; }
+const fill=(el,f,s)=>{ el.setAttribute('fill',f); if(s) el.setAttribute('stroke',s); };
+const vis=(el,on)=>el.setAttribute('opacity',on?1:0);
+function line(p,x1,y1,x2,y2,o={}){ return S('path',{d:`M${x1} ${y1} L${x2} ${y2}`,stroke:o.col||'var(--muted)','stroke-width':o.w||1.7,fill:'none','stroke-dasharray':o.dash||'none',...(o.arrow?{'marker-end':`url(#${o.arrow})`}:{})},p); }
+function path(p,d,o={}){ return S('path',{d,stroke:o.col||'var(--ink)','stroke-width':o.w??2,fill:o.fill||'none','stroke-dasharray':o.dash||'none',opacity:o.op??1},p); }
+const title=(p,x,y,t,col,anchor)=>label(p,x,y,t,{fill:col||'var(--ink)',weight:700,ls:'.05em',size:11,anchor:anchor||'start'});
+const num=n=>Math.round(n).toLocaleString('en-US');
+function chip(layer,text,col){ const g=S('g',{},layer); const w=text.length*7.2+18; g.bx=box(g,-w/2,-12,w,24,{rx:12,fill:col,stroke:'none'}); label(g,0,4.5,text,{anchor:'middle',fill:'#fff',weight:700,size:11}); return g; }
+function chipFly(c,layer,text,pts,col,d=650){ const g=chip(layer,text,col); return c.along(d,pts,(x,y)=>mv(g,x,y)).then(()=>g.remove()); }
+/* a message that is lost part-way */
+async function lose(c,layer,text,a,b,col,d=650,frac=.5){ const g=chip(layer,text,col); const m=[lerp(a[0],b[0],frac),lerp(a[1],b[1],frac)];
+  await c.along(d*frac,[a,m],(x,y)=>mv(g,x,y)); fill(g.bx,'var(--bad)'); label(layer,m[0],m[1]-20,'✗ lost',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}); await c.wait(450); g.setAttribute('opacity',.3); }
+/* a labelled node box: title at the top, a big value in the middle */
+function nbox(p,x,y,w,h,t,col,o={}){ const g=S('g',{},p); const r=box(g,x,y,w,h,{rx:10,fill:o.fill||'var(--surface)',stroke:col,sw:1.8});
+  const tl=label(g,x+w/2,y+19,t,{anchor:'middle',size:10.5,weight:700,ls:'.05em',fill:col}); const v=label(g,x+w/2,y+h/2+(o.dy??12),o.v||'',{anchor:'middle',size:o.vs||15,weight:800,fill:'var(--ink)'});
+  return {g,r,tl,v,x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function flash(el,col){ el.setAttribute('fill',col); }
+const fadeIn=(c,el,d=280)=>{ el.setAttribute('opacity',0); return c.tw(d,u=>el.setAttribute('opacity',u)); };
+function opNode(p,cx,y,w,h,t,s,col){ const g=S('g',{},p); const r=box(g,cx-w/2,y,w,h,{rx:8,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.6});
+  label(g,cx,y+(s?h/2-2:h/2+5),t,{anchor:'middle',size:12.5,weight:800,fill:'var(--ink)'}); if(s) label(g,cx,y+h/2+13,s,{anchor:'middle',size:10,fill:'var(--muted)'});
+  return {g,r,cx,y,w,h,col}; }
+const sup=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]).join('');
+const pow10=e=>'10'+sup(e);
+const cellAt=(p,x,y,t,o={})=>{ const g=S('g',{},p); g.bx=box(g,x,y,o.w||34,o.h||28,{rx:4,fill:o.fill||'var(--data-soft)',stroke:o.stroke||'var(--data)',sw:o.sw||1.1}); g.t=label(g,x+(o.w||34)/2,y+(o.h||28)/2+5,String(t),{anchor:'middle',size:o.size||12,weight:800,fill:'var(--ink)'}); return g; };
+function focusNodes(N,ids,col='var(--ok)'){ for(const k in N){ const on=ids.includes(k); N[k].r.setAttribute('stroke-width',on?3.2:1.6); N[k].r.setAttribute('stroke',on?col:`var(--${N[k].col})`); } }
+/* a block of code lines with per-line highlight */
+function codeBlock(p,x,y,lines,o={}){ const lh=o.lh||20, size=o.size||12, w=o.w||330; const g=S('g',{},p);
+  box(g,x,y,w,lines.length*lh+12,{rx:6,fill:'var(--sunk)',stroke:'none'});
+  const L=lines.map((t,i)=>{ const lg=S('g',{},g); const cm=t.trim().startsWith('//');
+    const hl=box(lg,x+3,y+6+i*lh,w-6,lh,{rx:3,fill:'var(--cpu-soft)',stroke:'none'}); hl.setAttribute('opacity',0);
+    label(lg,x+10,y+6+i*lh+lh*.7,t,{size,fill:cm?'var(--muted)':'var(--ink)',weight:cm?500:600}); if(o.hidden) lg.setAttribute('opacity',0); return {g:lg,hl}; });
+  return {g,L,on(i,col){ L.forEach((l,j)=>l.hl.setAttribute('opacity',j===i?1:0)); if(L[i]) L[i].hl.setAttribute('fill',col||'var(--cpu-soft)'); }, off(){ L.forEach(l=>l.hl.setAttribute('opacity',0)); }}; }
+
+function wrapT(t,n){ const w=String(t).split(' '); const L=[]; let s=''; for(const x of w){ if((s+' '+x).trim().length>n){ if(s) L.push(s); s=x; } else s=(s+' '+x).trim(); } if(s) L.push(s); return L; }
+const reveal=(c,g,d=300)=>{ g.setAttribute('opacity',0); return fadeIn(c,g,d); };
+
+/* ======================================================================
+   I.1 · THREE FORCES
+   ====================================================================== */
+demos.st=(()=>{ const svg=$('#st-svg'); let v={}; const formula=fmla('st-f');
+  const COLS=[['HARDWARE','cpu'],['DATA AND WORKLOADS','data'],['USERS AND INTERFACES','net'],['SYSTEMS THAT ANSWERED','ok']];
+  const ERAS=['1970s–80s','1990s–2000s','2010s','2020s'];
+  const T=[['Disks slow, memory tiny: every I/O counts','RAM grows; CPUs get faster every year','Multicore, SSDs; clock speeds flat; machines rented by the hour','GPUs, fast networks, remote memory; specialized chips'],
+           ['Business records: accounts, orders, payroll','Warehouses of history; the web; logs','Clickstreams, sensor data, ML features, JSON','Documents, images, embeddings; text everywhere'],
+           ['Programmers writing SQL and COBOL','Analysts with reporting and BI tools','Data scientists with Python and notebooks','Anyone, in natural language; LLM agents'],
+           ['Relational model, System R, transactions','Parallel DBs, column stores, OLAP cubes','MapReduce, Spark, cloud warehouses, NoSQL','Lakehouses, vector search, semantic operators, agent-first ideas']];
+  const CX=j=>130+j*216, RY=i=>58+i*80;
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg); ERAS.forEach((e,i)=>label(g,16,RY(i)+40,e,{size:11.5,weight:800,fill:'var(--muted)'})); v.c=S('g',{},svg); v.fx=S('g',{},svg); }
+  async function col(c,j){ const [h,k]=COLS[j]; const g=S('g',{},v.c); label(g,CX(j)+4,40,h,{size:10.5,weight:800,fill:`var(--${k})`}); await reveal(c,g,200);
+    for(let i=0;i<4;i++){ const b=S('g',{},v.c); box(b,CX(j),RY(i),210,70,{rx:8,fill:`var(--${k}-soft)`,stroke:`var(--${k})`,sw:1.2}); wrapT(T[j][i],28).forEach((t,l)=>label(b,CX(j)+10,RY(i)+22+l*17,t,{size:11.5,weight:j===3?800:600,fill:'var(--ink)'})); await reveal(c,b,180); } }
+  const steps=[
+    {cap:'<b>Hardware</b> sets what is cheap. In the 1970s a disk access cost as much as millions of instructions, so systems counted I/Os. Since the mid-2000s clock speeds have been flat, so speed must come from parallel cores, SIMD and GPUs (atlases F1, 04). Today memory can sit on another machine, and accelerators keep changing.',
+     run:async c=>{ build(); formula(''); await col(c,0); }},
+    {cap:'<b>Data and workloads</b> set what must be computed: first business records, then historical warehouses and web logs, then semi-structured big data and machine-learning features, and now unstructured text, images and embeddings that need understanding rather than exact matches.',
+     run:async c=>{ await col(c,1); }},
+    {cap:'<b>Users</b> set the interface. Programmers wrote SQL; analysts used BI tools that generate SQL; data scientists used dataframes in notebooks. Now non-experts ask in natural language, and LLM agents issue queries on their behalf, in large numbers.',
+     run:async c=>{ await col(c,2); }},
+    {cap:'Each combination of pressures produced <b>systems</b>: the relational model and transactions; parallel and columnar warehouses; MapReduce, Spark and the cloud warehouses; and now lakehouses, vector search, semantic operators and agent-first designs. Most research papers in the field answer one cell of this table: “given this hardware, data and user, what should the system be?”',
+     run:async c=>{ await col(c,3); }},
+    {cap:'The <b>2020s row</b> is where your PhD sits: all four columns changed at once. New hardware, new data (text and images), new users (LLMs and agents) and systems still being invented. This is why the field is unusually open right now, and why the questions in Part II overlap so much.',
+     run:async c=>{ const h=S('rect',{x:8,y:RY(3)-6,width:984,height:82,rx:10,fill:'none',stroke:'var(--llm)','stroke-width':3},v.fx); await reveal(c,h,400); }},
+  ];
+  return Stepper('st',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   I.2 · SIX TENSIONS
+   ====================================================================== */
+demos.tn=(()=>{ const svg=$('#tn-svg'); let v={}; const formula=fmla('tn-f');
+  const R=[['generality','specialization',.55,'One size fits all? (2005) → specialized engines → SQL absorbs them back'],
+           ['declarative','control',.3,'SQL says what, not how; ML pipelines and agents want knobs'],
+           ['low latency','low cost',.62,'Cloud billing per second; serverless; cost as the objective'],
+           ['freshness','analytical speed',.5,'HTAP in one engine, or replicate into a warehouse?'],
+           ['exact answers','cheap answers',.58,'Approximate query processing; LLM cascades; ANN recall'],
+           ['simplicity','scale',.35,'One in-process DuckDB versus a cluster']];
+  const B0=330,B1=670, Y=i=>42+i*56;
+  function build(){ svg.innerHTML=''; v={}; v.g=S('g',{},svg); label(v.g,500,16,'●  where the field leans today (author’s judgment)',{anchor:'middle',size:10.5,fill:'var(--muted)'}); }
+  async function row(c,i){ const [a,b,p,ex]=R[i]; const g=S('g',{},v.g); const y=Y(i);
+    label(g,B0-14,y+5,a,{anchor:'end',size:13,weight:800,fill:'var(--ink)'}); label(g,B1+14,y+5,b,{size:13,weight:800,fill:'var(--ink)'});
+    box(g,B0,y-3,B1-B0,6,{rx:3,fill:'var(--sunk)',stroke:'none'}); line(g,(B0+B1)/2,y-8,(B0+B1)/2,y+8,{col:'var(--line)',w:1.5});
+    label(g,B0,y+24,ex,{size:10.5,fill:'var(--muted)'}); const m=S('circle',{cx:(B0+B1)/2,cy:y,r:9,fill:'var(--llm)',stroke:'var(--surface)','stroke-width':2},g);
+    await reveal(c,g,250); await c.tw(600,k=>m.setAttribute('cx',lerp((B0+B1)/2,B0+p*(B1-B0),k))); }
+  const caps=['<b>Generality vs specialization.</b> Stonebraker and Çetintemel argued in 2005 that “one size fits all” was over: column stores, stream processors and others would beat general engines tenfold on their workloads. Specialized systems did flourish; then general systems absorbed their tricks (slide I.4). Every new workload (graph, vector, LLM) replays this argument.',
+    '<b>Declarative vs control.</b> SQL’s promise is that you say <i>what</i> and the optimizer decides <i>how</i>. That is the field’s core abstraction. But dataframe users, ML engineers and agents often want control, hints or step-by-step execution; and when the optimizer fails, users want an escape hatch.',
+    '<b>Latency vs cost.</b> On owned hardware, faster was simply better. In the cloud, more machines make a query faster and the bill higher; a query that is 20% slower but 3× cheaper may be the right answer. Choosing the trade-off becomes part of optimization (direction 6).',
+    '<b>Freshness vs analytical speed.</b> Analytics wants columnar, read-optimized data; transactions want row-oriented, write-optimized data. Either one engine does both (HTAP), or data is copied with a delay into a warehouse (direction 3).',
+    '<b>Exactness vs cost.</b> Approximate query processing, approximate nearest-neighbour search, sampling and model cascades all answer faster or cheaper by accepting bounded error. LLM operators make every answer approximate, and the trade-off becomes explicit (direction 11).',
+    '<b>Simplicity vs scale.</b> A distributed system can handle any size and pays for it in coordination, cost and operational complexity. One machine is simpler and, for most datasets, faster (direction 7). These six bars together locate any system or paper: ask where it sits on each.'];
+  const steps=caps.map((cap,i)=>({cap,run:async c=>{ if(i===0){ build(); formula(''); } await row(c,i); }}));
+  return Stepper('tn',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   I.3 · THE MOVING BOTTLENECK
+   ====================================================================== */
+demos.bn=(()=>{ const svg=$('#bn-svg'); let v={}; const formula=fmla('bn-f');
+  const RES=[['disk I/O','disk'],['memory','mem'],['CPU cycles','cpu'],['network','net'],['dollars','warn'],['model calls','llm']];
+  const E=[{h:[0],era:'1970s–1990s',slow:'A random disk read costs milliseconds, millions of instructions.',cm:'count page I/Os (System R)',ans:'B-trees, buffer pools, I/O-aware joins (atlases 02, 03)',f:String.raw`\text{cost} \approx \#\text{page I/Os} + w \cdot \#\text{CPU calls}`},
+           {h:[1],era:'late 1990s–2000s',slow:'Data fits in RAM; a cache miss costs ~100 ns, hundreds of instructions.',cm:'count cache misses',ans:'column stores, cache-conscious joins, compression (MonetDB)',f:String.raw`\text{cost} \approx \#\text{cache misses} \times \sim 100\,\text{ns}`},
+           {h:[2],era:'2000s–2010s',slow:'Interpretation overhead: function calls and branches per tuple.',cm:'count instructions per tuple',ans:'vectorized and compiled execution, SIMD, morsels (atlas 04)',f:String.raw`\text{cost} \approx \text{instructions per tuple} \times \#\text{tuples}`},
+           {h:[3,4],era:'2010s cloud',slow:'Shuffles cross the network; every machine-second is billed.',cm:'count bytes moved and dollars',ans:'partitioning, broadcast joins, storage–compute separation (atlas 10)',f:String.raw`\text{time} \approx \frac{\text{bytes shuffled}}{\text{bandwidth}}, \qquad \$ \approx \text{machine-seconds} + \text{TB scanned}`},
+           {h:[5,4],era:'2020s',slow:'One LLM call costs about a second and real money per row, and can be wrong.',cm:'count calls, tokens, dollars, and accuracy',ans:'semantic operators, cascades, batching, caching (atlas 09)',f:String.raw`\text{cost} \approx \#\text{calls} \times \text{tokens} \times \text{price}, \qquad \text{subject to accuracy} \ge \alpha`}];
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg); v.B=RES.map(([t,k],i)=>{ const o=S('g',{},g); o.r=box(o,20+i*162,40,150,56,{rx:9,fill:`var(--${k}-soft)`,stroke:`var(--${k})`,sw:1.4}); label(o,95+i*162,74,t,{anchor:'middle',size:13.5,weight:800,fill:'var(--ink)'}); return o; });
+    label(g,20,26,'SCARCE RESOURCES',{size:10.5,weight:800,fill:'var(--muted)'}); v.p=S('g',{},svg); }
+  async function era(c,e){ v.B.forEach((o,i)=>{ const on=e.h.includes(i); o.r.setAttribute('stroke-width',on?4:1.4); o.r.setAttribute('stroke',on?'var(--bad)':`var(--${RES[i][1]})`); o.setAttribute('opacity',on?1:.45); });
+    v.p.innerHTML=''; const g=S('g',{},v.p); e.h.forEach(i=>label(g,95+i*162,118,i===e.h[0]?'▲ bottleneck':'▲ also',{anchor:'middle',size:12,weight:800,fill:'var(--bad)'}));
+    box(g,20,140,960,200,{rx:10,fill:'var(--surface)',stroke:'var(--line)',sw:1.2});
+    [['ERA',e.era],['WHAT IS SLOW',e.slow],['COST MODEL',e.cm],['THE ANSWER',e.ans]].forEach(([k,t],i)=>{ label(g,40,178+i*42,k,{size:10.5,weight:800,fill:'var(--muted)'}); label(g,200,178+i*42,t,{size:13.5,weight:i===3?800:600,fill:i===3?'var(--ok)':'var(--ink)'}); });
+    await reveal(c,g,350); formula(e.f); }
+  const caps=['<b>Disk era.</b> When data lives on spinning disks, everything is about avoiding random I/O. System R’s cost model counted page fetches; B-trees, buffer pools and sort-merge joins were designed around it.',
+    '<b>Memory era.</b> Once data fits in RAM, the disk disappears from the cost and the <b>memory wall</b> appears: the CPU waits for cache lines. Column stores and cache-conscious algorithms were the answer.',
+    '<b>CPU era.</b> With data in cache, the remaining waste is instructions: virtual calls, branches and interpretation per tuple. Vectorized and compiled engines removed it.',
+    '<b>Cloud era.</b> In distributed and cloud systems, moving data between machines is expensive and every second is billed. Cost models count bytes shuffled and dollars; the answers are partitioning, broadcast joins, and separating storage from compute.',
+    '<b>Model era.</b> An LLM operator is the slowest and most expensive operator ever put in a plan, and the first whose output can be wrong. The cost model must count calls, tokens, dollars and accuracy together. Each era’s bottleneck reopened query optimization; this one does too.'];
+  const steps=E.map((e,i)=>({cap:caps[i],run:async c=>{ if(i===0) build(); await era(c,e); }}));
+  return Stepper('bn',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   I.4 · WHAT GOES AROUND COMES AROUND
+   ====================================================================== */
+demos.cy=(()=>{ const svg=$('#cy-svg'); let v={}; const formula=fmla('cy-f');
+  const P=[[175,58],[500,40],[825,58],[825,332],[500,350],[175,332]];
+  const C=[['1970s · hierarchical & network (IMS)','relational wins: data independence'],['1980s–90s · object databases','absorbed: user-defined types, ORMs'],['2000s · XML databases','absorbed: XML columns, SQL/XML'],
+           ['2009+ · NoSQL and MapReduce','SQL returns: Hive, Spark SQL, NewSQL, JSON'],['2010s–20s · graph and vector stores','absorbed: SQL/PGQ (2023), pgvector'],['2023+ · LLMs and agents','open: SQL functions, or a new interface?']];
+  function build(){ svg.innerHTML=''; v={}; arrowDef(svg,'cya','var(--muted)'); const g=v.g=S('g',{},svg); v.core=S('circle',{cx:500,cy:195,r:74,fill:'var(--ok-soft)',stroke:'var(--ok)','stroke-width':2.5},g);
+    label(g,500,190,'relational model',{anchor:'middle',size:14,weight:800,fill:'var(--ink)'}); label(g,500,210,'+ SQL',{anchor:'middle',size:14,weight:800,fill:'var(--ink)'}); v.ch=S('g',{},svg); }
+  async function chal(c,i){ const [x,y]=P[i]; const [t,o]=C[i]; const last=i===5; const g=S('g',{},v.ch); const w=310;
+    const dx=500-x, dy=195-y, L=Math.hypot(dx,dy); line(g,x+dx*30/L,y+dy*30/L,500-dx*80/L,195-dy*80/L,{col:'var(--muted)',w:1.6,dash:last?'6 5':'',arrow:'cya'});
+    const b=box(g,x-w/2,y-24,w,48,{rx:8,fill:last?'var(--llm-soft)':'var(--warn-soft)',stroke:last?'var(--llm)':'var(--warn)',sw:1.4}); label(g,x,y-5,t,{anchor:'middle',size:11.5,weight:800,fill:'var(--ink)'});
+    const ol=label(g,x,y+14,'',{anchor:'middle',size:11,weight:700,fill:last?'var(--llm)':'var(--ok)'}); await reveal(c,g,300); await c.wait(400);
+    ol.textContent=o; if(!last){ b.setAttribute('fill','var(--ok-soft)'); b.setAttribute('stroke','var(--ok)'); } }
+  const caps=['Codd’s relational model (1970) won against the <b>hierarchical and network</b> databases of the 1960s by offering <b>data independence</b>: programs describe what data they want, not how to navigate pointers to it. Stonebraker and Pavlo’s 2024 retrospective, <i>What Goes Around Comes Around… And Around…</i>, traces every later wave against this baseline.',
+    '<b>Object databases</b> (1980s–90s) promised to store programming-language objects directly. Most failed commercially; relational systems added user-defined types and functions, and object-relational mappers bridged the gap in application code.',
+    '<b>XML databases</b> (2000s) were the next new model. Relational systems added XML columns and the SQL/XML standard; JSON later replaced XML as the format people actually wanted.',
+    '<b>NoSQL and MapReduce</b> (2009+) dropped SQL and transactions for scale. Within a few years SQL came back on top of them (Hive, Spark SQL, Presto), NewSQL brought transactions back, and PostgreSQL’s JSON support absorbed much of the document-store use case.',
+    '<b>Graph and vector stores</b> (2010s–20s) are the latest specialists. SQL:2023 added property-graph queries (SQL/PGQ) and extensions such as pgvector put vector search inside PostgreSQL. The pattern: a challenger brings a <b>real need</b>, the relational world <b>absorbs the feature</b>.',
+    '<b>LLMs and agents</b> are the open case. Warehouses are absorbing them as SQL functions and semantic operators, as the pattern predicts. But natural language and agents could also become the interface <i>above</i> SQL, with SQL demoted to an intermediate language. Which one happens is one of the field’s biggest open questions.'];
+  const steps=caps.map((cap,i)=>({cap,run:async c=>{ if(i===0){ build(); formula(''); } await chal(c,i); }}));
+  return Stepper('cy',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   II.1b · Q-ERROR (interactive)
+   ====================================================================== */
+demos.qe=(()=>{ const svg=$('#qe-svg'), fI=$('#qe-f'), kI=$('#qe-k'), fEl=$('#qe-f2'), cap=$('#qe-cap');
+  const fmt=n=>n>=1e9?(n/1e9).toFixed(1)+' billion':n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+' million':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+' thousand':n>=1?n.toFixed(0):'< 1';
+  const X0=150,X1=640, LX=n=>X0+Math.log10(Math.max(1,n))/8*(X1-X0);
+  function draw(){ const f=+fI.value/10, k=+kI.value; $('#qe-fv').textContent=f.toFixed(1)+'×'; $('#qe-kv').textContent=k;
+    const truth=1e6, q=Math.pow(f,k), est=truth/q, small=est<1e4; svg.innerHTML=''; const g=S('g',{},svg);
+    for(let e=0;e<=8;e+=2){ line(g,LX(10**e),40,LX(10**e),150,{col:'var(--line)',w:1}); label(g,LX(10**e),166,'10'+['⁰','¹','²','³','⁴','⁵','⁶','⁷','⁸'][e],{anchor:'middle',size:11,fill:'var(--muted)'}); }
+    [['true rows',truth,'ok'],['estimated rows',est,'warn']].forEach(([t,n,c],i)=>{ const y=56+i*50; label(g,X0-10,y+20,t,{anchor:'end',size:12.5,weight:800,fill:'var(--ink)'}); box(g,X0,y,Math.max(3,LX(n)-X0),30,{rx:4,fill:`var(--${c})`,stroke:'none'}); label(g,Math.max(X0,LX(n))+8,y+20,fmt(n),{size:12.5,weight:800,fill:'var(--ink)'}); });
+    label(g,X0,190,'JOIN CHAIN: each join’s estimate is '+f.toFixed(1)+'× too small',{size:10.5,weight:800,fill:'var(--muted)'});
+    const step=Math.min(42,480/k); for(let i=0;i<k;i++){ const x=X0+i*step; box(g,x,200,step-6,30,{rx:5,fill:'var(--cpu-soft)',stroke:'var(--cpu)',sw:1.1}); label(g,x+(step-6)/2,220,'⋈',{anchor:'middle',size:14,weight:800,fill:'var(--ink)'}); }
+    label(g,X0,262,'q-error = '+f.toFixed(1)+'^'+k+' = '+(q>=1e6?fmt(q):q.toFixed(q<10?1:0))+'×',{size:15,weight:800,fill:q>100?'var(--bad)':'var(--ink)'});
+    const P=[['hash join','right for large inputs',!small],['nested-loop join','right for tiny inputs',small]];
+    label(g,690,40,'THE OPTIMIZER PICKS',{size:10.5,weight:800,fill:'var(--muted)'}); P.forEach(([t,s,on],i)=>{ const y=56+i*70; box(g,690,y,290,56,{rx:8,fill:on?'var(--net-soft)':'var(--sunk)',stroke:on?'var(--net)':'var(--line)',sw:on?3:1}); label(g,706,y+24,(on?'✓ ':'')+t,{size:13.5,weight:800,fill:'var(--ink)'}); label(g,706,y+44,s,{size:11.5,fill:'var(--muted)'}); });
+    const bad=small; box(g,690,206,290,70,{rx:8,fill:bad?'var(--bad-soft)':'var(--ok-soft)',stroke:bad?'var(--bad)':'var(--ok)',sw:1.4});
+    wrapT(bad?'Bad plan: nested loops over a million rows. Can run 100× slower or worse (illustrative).':'Good plan: the estimate is still large enough to choose a hash join.',38).forEach((t,i)=>label(g,704,228+i*18,t,{size:11.5,weight:800,fill:'var(--ink)'}));
+    fEl.innerHTML=tx(String.raw`\hat c = c \cdot \prod_{i=1}^{k} \frac{1}{f_i} \qquad \text{q-error} = \prod_{i=1}^{k} f_i = ${f.toFixed(1)}^{${k}} \approx ${q>=1e4?q.toExponential(1).replace('e+','\\times 10^{')+'}':q.toFixed(1)}`,true);
+    cap.innerHTML=`Optimizers estimate each join’s output by multiplying selectivities, assuming columns are <b>independent</b> and values <b>uniform</b>. On real, correlated data each assumption can be off by some factor, and the factors <b>multiply</b> along the join chain. With ${f.toFixed(1)}× per join over ${k} joins the estimate is ${fmt(est)} rows instead of ${fmt(truth)}. ${bad?'Believing the input is tiny, the optimizer picks a nested-loop join, which is excellent for a few rows and disastrous for a million.':'Here the estimate is still large enough that the plan choice survives the error.'} The Join Order Benchmark (2015) found exactly this pattern in real systems: mostly underestimates, growing with the number of joins. Move the sliders to find where the plan flips.`; }
+  [fI,kI].forEach(e=>e.oninput=draw);
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   III.1 · FIELD MAP (interactive)
+   ====================================================================== */
+demos.mp=(()=>{ const svg=$('#mp-svg'), cap=$('#mp-cap'); let grp='all', sel=null;
+  const G={core:['cpu','engine core'],cloud:['disk','cloud and storage'],ai:['llm','AI × data'],trust:['mem','trust and evaluation']};
+  const B=[['qo','query optimization','core',.35,.62,1,'Old and central; estimation still fails on long join chains; learned approaches face trust issues.'],
+    ['ex','execution & hardware','core',.75,.6,2,'Vectorized and compiled execution are mature; GPUs and remote memory reopen it.'],
+    ['tx','transactions / HTAP','core',.8,.5,3,'Mature toolkit; HTAP versus replication and coordination-free designs still argued.'],
+    ['gr','graphs','core',.45,.35,4,'Theory is strong (WCO joins); standards arrived; whether engines stay separate is open.'],
+    ['sf','storage & formats','cloud',.68,.8,5,'Parquet and table formats are standard; the catalog and Parquet’s successor are contested.'],
+    ['cl','cloud-native','cloud',.58,.93,6,'Huge industrial pull; cost-aware optimization and serverless analytics still open.'],
+    ['sn','single node','cloud',.6,.66,7,'DuckDB-style engines proved the point; hybrid local + cloud execution is new.'],
+    ['ml','learned components','ai',.18,.38,8,'Many papers, few deployments; robustness is the barrier.'],
+    ['vs','vector search','ai',.5,.73,9,'Indexes are mature; hybrid filtered queries and updates are the frontier.'],
+    ['ts','text-to-SQL','ai',.3,.88,10,'Benchmarks saturated; enterprise accuracy, ambiguity and evaluation open. Lab: GenEdit, SQLMorph.'],
+    ['se','LLMs in the engine','ai',.15,.72,11,'Young; operators defined, optimization under uncertain quality is open. Lab: Flock, FFX.'],
+    ['ag','agents as users','ai',.06,.92,12,'Newest; even the interface is undecided.'],
+    ['dq','data quality','trust',.3,.5,13,'Old problem, LLMs help; cost at scale and validation without labels open.'],
+    ['pv','privacy & governance','trust',.48,.48,14,'DP deployed for statistics; interactive DP, deletion and lineage open.'],
+    ['bm','benchmarks','trust',.32,.25,15,'Undervalued but decisive; LLM evaluation is a research problem in itself.']];
+  const PX=s=>90+s*870, PY=p=>300-p*268;
+  function draw(){ svg.innerHTML=''; const g=S('g',{},svg);
+    line(g,90,300,960,300,{col:'var(--muted)',w:1.5}); line(g,90,300,90,24,{col:'var(--muted)',w:1.5}); line(g,PX(.5),24,PX(.5),300,{col:'var(--line)',w:1,dash:'5 5'}); line(g,90,PY(.5),960,PY(.5),{col:'var(--line)',w:1,dash:'5 5'});
+    label(g,525,326,'how settled the solutions are →',{anchor:'middle',size:11.5,weight:800,fill:'var(--muted)'}); const yl=label(g,36,162,'pull from industry →',{anchor:'middle',size:11.5,weight:800,fill:'var(--muted)'}); yl.setAttribute('transform','rotate(-90 36 162)');
+    label(g,100,18,'HOT AND OPEN',{size:10,weight:800,fill:'var(--bad)'}); label(g,955,18,'ENGINEERING FRONTIER',{anchor:'end',size:10,weight:800,fill:'var(--muted)'}); label(g,100,292,'LONG-TERM RESEARCH',{size:10,weight:800,fill:'var(--muted)'}); label(g,955,292,'TEXTBOOK',{anchor:'end',size:10,weight:800,fill:'var(--muted)'});
+    B.forEach(b=>{ const [id,name,gr,s,p,n]=b; const on=grp==='all'||grp===gr; const col=G[gr][0]; const o=S('g',{style:'cursor:pointer'},g); o.setAttribute('opacity',on?1:.15);
+      S('circle',{cx:PX(s),cy:PY(p),r:sel===id?17:14,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,'stroke-width':sel===id?3.5:2},o); label(o,PX(s),PY(p)+4,String(n),{anchor:'middle',size:11,weight:800,fill:'var(--ink)'});
+      label(o,PX(s)+20,PY(p)+4,name,{size:11,weight:700,fill:'var(--ink)'}); o.onclick=()=>{ sel=id; draw(); cap.innerHTML=`<b>${n} · ${name}</b> (${G[gr][1]}): ${b[6]} See direction ${n}.`; }; });
+    if(!sel) cap.innerHTML='Each bubble is one direction from Part II, placed by <b>how settled</b> its solutions are and how strongly <b>industry pulls</b> on it. Positions are the author’s judgment as of late 2026, for discussion, not a measurement. The top-left quadrant (<b>hot and open</b>) is where young researchers get noticed fastest; the bottom-left is where long-term contributions sit. Click a bubble; use the buttons to show one family.'; }
+  [['all','all'],['core','core'],['cloud','cloud'],['ai','ai'],['trust','trust']].forEach(([b,gk])=>{ $('#mp-'+b).onclick=()=>{ grp=gk; draw(); }; });
+  return { enter(){ draw(); }, leave(){} }; })();
+
+/* ======================================================================
+   III.3 · THE LAB'S WORK
+   ====================================================================== */
+demos.lb=(()=>{ const svg=$('#lb-svg'); let v={}; const formula=fmla('lb-f');
+  const GR=[{y:12,p:['Optimizing Subgraph Queries by Combining Binary and Worst-Case Optimal Joins (VLDB 2019)','A+ Indexes: Tunable and Space-Efficient Adjacency Lists in Graph Database Management Systems'],t:'Graph queries: the right joins and the right indexes',d:'direction 4',k:'cpu'},
+            {y:138,p:['GenEdit: Compounding Operators and Continuous Improvement to Tackle Text-to-SQL in the Enterprise','SQLMorph: Query Mutation and Fine-Grained Metrics for Text-to-SQL Evaluation'],t:'Natural-language access that can be improved and measured',d:'direction 10',k:'net'},
+            {y:264,p:['Beyond Quacking: Deep Integration of Language Models and RAG into DuckDB','FFX (SIGMOD 2026)'],t:'Language-model calls as optimizable operators',d:'direction 11',k:'llm'}];
+  function build(){ svg.innerHTML=''; v={}; arrowDef(svg,'lba','var(--muted)'); v.g=S('g',{},svg); v.th=[]; }
+  async function group(c,i){ const G=GR[i]; const g=S('g',{},v.g); let y=G.y; const mids=[];
+    for(const t of G.p){ const L=wrapT(t,46); const h=14+L.length*15; box(g,16,y,316,h,{rx:7,fill:'var(--data-soft)',stroke:'var(--data)',sw:1.1}); L.forEach((s,l)=>label(g,26,y+18+l*15,s,{size:10.5,weight:700,fill:'var(--ink)'})); mids.push(y+h/2); y+=h+5; }
+    const ty=(G.y+y-5)/2; mids.forEach(m=>line(g,334,m,368,ty,{col:'var(--muted)',w:1.4,arrow:'lba'}));
+    const tb=S('g',{},g); box(tb,372,ty-34,256,68,{rx:9,fill:`var(--${G.k}-soft)`,stroke:`var(--${G.k})`,sw:1.6}); wrapT(G.t,30).forEach((s,l)=>label(tb,386,ty-12+l*18,s,{size:12,weight:800,fill:'var(--ink)'})); label(tb,386,ty+26,G.d,{size:10.5,fill:'var(--muted)'});
+    v.th[i]=ty; await reveal(c,g,400); }
+  const steps=[
+    {cap:'Start from the titles. Two papers on <b>graph queries</b>: one decides when to mix ordinary binary joins with worst-case optimal joins for subgraph patterns, the other designs adjacency-list indexes that can be tuned to the workload. Both are about choosing physical structures and algorithms for join-heavy queries (atlas 07, direction 4). The graph-querying book on your list belongs to this line.',
+     run:async c=>{ build(); formula(''); await group(c,0); }},
+    {cap:'Two papers on <b>text-to-SQL</b>: <i>GenEdit</i> targets the enterprise, where organizational knowledge must be captured and the system improved continuously; <i>SQLMorph</i> questions how we evaluate text-to-SQL at all, using query mutations and finer metrics than execution match (atlas 08, direction 10).',
+     run:async c=>{ await group(c,1); }},
+    {cap:'Two papers on <b>LLMs inside the engine</b>: <i>Beyond Quacking</i> integrates models, prompts and retrieval into DuckDB (Flock), and FFX (SIGMOD 2026) works on executing and optimizing such queries (atlas 09, direction 11).',
+     run:async c=>{ await group(c,2); }},
+    {cap:'A <b>common thread</b> runs through them: keep the database’s classic contract (declarative access, an optimizer that chooses how to execute, measurable correctness) and extend it to harder cases: cyclic joins, ambiguous natural-language questions, expensive and uncertain model calls. This is a reading of the titles and of the field, not a statement of the lab’s plans; ask your supervisor how they would phrase it.',
+     run:async c=>{ const g=S('g',{},v.g); box(g,664,12,320,150,{rx:10,fill:'var(--ok-soft)',stroke:'var(--ok)',sw:2}); label(g,680,36,'THE COMMON THREAD',{size:10.5,weight:800,fill:'var(--ok)'});
+       wrapT('Declarative access + an optimizer + measurable correctness, extended to operators that are cyclic, ambiguous, or expensive and uncertain.',36).forEach((s,l)=>label(g,680,62+l*19,s,{size:12.5,weight:800,fill:'var(--ink)'}));
+       v.th.forEach(y=>line(g,630,y,662,Math.min(150,Math.max(30,y)),{col:'var(--ok)',w:1.8,arrow:'lba'})); await reveal(c,g,400); }},
+    {cap:'Read through Part II, this thread points at several of the open questions: cost models that include accuracy, evaluation of natural-language interfaces, queries mixing graphs, text and vectors, and agents as the users of all of it. These are candidate places where a thesis could build on the lab’s existing work rather than start from scratch.',
+     run:async c=>{ const g=S('g',{},v.g); label(g,680,192,'WHERE IT POINTS (OPEN QUESTIONS)',{size:10.5,weight:800,fill:'var(--bad)'});
+       const O=['Cost models with accuracy as a constraint (11, 1)','Evaluating NL interfaces beyond execution match (10, 15)','Graph + text + vector queries for retrieval (4, 9)','Agents as the users of all three (12)'];
+       let y=214; for(const t of O){ const o=S('g',{},g); box(o,664,y,320,38,{rx:7,fill:'var(--bad-soft)',stroke:'var(--bad)',sw:1.1}); label(o,676,y+16,'? ',{size:12,weight:800,fill:'var(--bad)'}); wrapT(t,40).forEach((s,l)=>label(o,692,y+16+l*15,s,{size:11,weight:700,fill:'var(--ink)'})); await reveal(c,o,220); y+=44; } }},
+  ];
+  return Stepper('lb',steps,()=>{ build(); formula(''); }); })();
+
+/* ======================================================================
+   III.4 · CHOOSING A PATH
+   ====================================================================== */
+demos.rp=(()=>{ const svg=$('#rp-svg'); let v={}; const formula=fmla('rp-f');
+  const K=[['a system','DuckDB, Spark: an artifact others build on'],['a technique','worst-case optimal joins, model cascades'],['a benchmark','JOB, BIRD, SemBench: a new yardstick'],['an analysis','“How Good Are Query Optimizers, Really?”'],['a theory result','the AGM bound on join output size']];
+  const F=['1 · A real pain: who suffers, how much?','2 · A new lever: what changed?','3 · A measurable goal: metric and baseline','4 · A lesson beyond your system','5 · Timing: ahead of industry, not racing it'];
+  const EX=['Analysts pay for one LLM call per row over millions of reviews','Cheap proxy models now give usable confidence scores','Dollars at fixed accuracy vs the big model on every row','Optimize with accuracy as a constraint, not only cost','Warehouses just shipped LLM functions; their optimizers ignore quality'];
+  function build(){ svg.innerHTML=''; v={}; v.top=S('g',{},svg); v.low=S('g',{},svg); }
+  const steps=[
+    {cap:'A PhD contribution is usually one of five kinds, often two at once: <b>a system</b> others use, <b>a technique</b> (algorithm, data structure, optimization), <b>a benchmark</b> or evaluation method, <b>an analysis</b> that changes what the community believes, or <b>a theory</b> result. Data-systems venues (SIGMOD, VLDB, CIDR) value all five, but each paper should know which one it is.',
+     run:async c=>{ build(); formula(''); for(let i=0;i<5;i++){ const g=S('g',{},v.top); const x=12+i*196; box(g,x,12,186,104,{rx:9,fill:'var(--net-soft)',stroke:'var(--net)',sw:1.3}); label(g,x+12,36,K[i][0],{size:13.5,weight:800,fill:'var(--ink)'}); wrapT(K[i][1],25).forEach((s,l)=>label(g,x+12,60+l*17,s,{size:11,fill:'var(--ink)'})); await reveal(c,g,200); } }},
+    {cap:'Five <b>filters</b> separate a topic (“LLMs and databases”) from a problem. A real pain that someone pays for; a new lever, something that changed and makes a new solution possible; a measurable goal against a strong baseline; a lesson others can reuse; and timing: early enough that industry has not solved it, not so early that nobody cares.',
+     run:async c=>{ v.low.innerHTML=''; for(let i=0;i<5;i++){ const g=S('g',{},v.low); box(g,12,136+i*50,460,42,{rx:8,fill:'var(--warn-soft)',stroke:'var(--warn)',sw:1.2}); label(g,26,162+i*50,F[i],{size:12.5,weight:800,fill:'var(--ink)'}); await reveal(c,g,200); } }},
+    {cap:'A <b>worked example</b> through the filters, using direction 11. Each line answers one filter. If any line is weak (no one suffers, no lever, no metric, no lesson, or a large company will ship it next quarter), the problem needs reshaping before the work starts. The example is illustrative, not a recommendation.',
+     run:async c=>{ for(let i=0;i<5;i++){ const g=S('g',{},v.low); box(g,486,136+i*50,500,42,{rx:8,fill:'var(--ok-soft)',stroke:'var(--ok)',sw:1.2}); label(g,498,162+i*50,EX[i],{size:11.5,weight:700,fill:'var(--ink)'}); line(g,474,157+i*50,484,157+i*50,{col:'var(--ok)',w:2}); await reveal(c,g,250); } }},
+    {cap:'Four <b>pitfalls</b> that reviewers recognize immediately. Each one is a failure of one of the filters: no pain, no generality, no lesson, bad timing.',
+     run:async c=>{ v.low.innerHTML=''; const P=[['A solution looking for a problem','Starting from a technique (a model, a GPU) and searching for somewhere to apply it.'],['Overfitting one benchmark','Gains that vanish on real data or on a second benchmark.'],['Engineering without an insight','A faster system, but no lesson others can reuse.'],['Racing industry','Building what a company with a hundred engineers ships next quarter.']];
+       for(let i=0;i<4;i++){ const g=S('g',{},v.low); const x=12+(i%2)*494, y=136+Math.floor(i/2)*124; box(g,x,y,480,112,{rx:9,fill:'var(--bad-soft)',stroke:'var(--bad)',sw:1.3}); label(g,x+16,y+30,P[i][0],{size:14,weight:800,fill:'var(--ink)'}); wrapT(P[i][1],58).forEach((s,l)=>label(g,x+16,y+58+l*19,s,{size:12,fill:'var(--ink)'})); await reveal(c,g,250); } }},
+    {cap:'Finally, the <b>two-sentence pitch</b>. If you can fill this template convincingly, you have a problem; if a slot stays vague, that is where to think next. The green version fills it with the illustrative example.',
+     run:async c=>{ v.low.innerHTML=''; const g=S('g',{},v.low); box(g,12,132,972,118,{rx:10,fill:'var(--sunk)',stroke:'var(--line)',sw:1.2});
+       ['In ⟨setting⟩, ⟨who⟩ struggle with ⟨problem⟩, because ⟨assumption of current methods⟩ no longer holds.','We show that ⟨idea⟩ achieves ⟨gain on a metric⟩ on ⟨realistic workloads⟩,','and the lesson is ⟨general insight⟩.'].forEach((s,l)=>label(g,30,164+l*30,s,{size:13,weight:700,fill:'var(--ink)'}));
+       const e=S('g',{},v.low); box(e,12,262,972,122,{rx:10,fill:'var(--ok-soft)',stroke:'var(--ok)',sw:1.4}); ['In SQL analytics over text, analysts pay one LLM call per row, because engines treat model calls as opaque functions.','We show that cascades with accuracy targets cut cost substantially at equal accuracy on real review data,','and the lesson is: treat accuracy as an optimizer constraint, not an afterthought.  (illustrative)'].forEach((s,l)=>label(e,30,292+l*30,s,{size:12.5,weight:700,fill:'var(--ink)'}));
+       await reveal(c,g,300); await reveal(c,e,300); }},
+  ];
+  return Stepper('rp',steps,()=>{ build(); formula(''); }); })();
+
+const DIRS={"qo": {"q": "Can a system pick a good plan for any query, without a human tuning it?", "why": "For the same query, one plan can be 10× to 1000× slower than another. The optimizer’s guesses decide which one runs.", "range": [1975, 2027], "tick": 10, "items": [[1979, "System R cost-based optimizer", "ok"], [1995, "Cascades rule-based search", "ok"], [2001, "LEO: learning from feedback", "warn"], [2004, "progressive re-optimization", "warn"], [2012, "worst-case optimal joins", "net"], [2015, "JOB: huge estimate errors", "find"], [2019, "learned cardinalities (MSCN)", "net"], [2019.4, "Neo: learned optimizer", "net"], [2020, "WCO joins inside Umbra", "warn"], [2021, "Bao: steer, don’t replace", "warn"], [2022, "Balsa", "net"], [2024, "LLM-assisted query rewriting", "net"]], "steps": [{"cap": "<b>The stake.</b> A SQL query says what to compute, not how. The optimizer enumerates plans (join orders, join algorithms, indexes) and picks the cheapest according to a <b>cost model</b> fed by <b>cardinality estimates</b>: guesses of how many rows each step produces. Bad guesses mean bad plans, and bad plans are the main source of performance surprises in production.", "to": null}, {"cap": "<b>The classic era.</b> System R (1979) invented cost-based optimization with dynamic programming over join orders; Volcano and Cascades (1993–95) turned it into extensible rule engines, still used by SQL Server, Greenplum’s Orca and Apache Calcite. IBM’s LEO (2001) and progressive optimization (2004) tried to learn from runtime feedback and re-plan mid-query; the ideas survive in adaptive features, but never fixed estimation.", "to": 2010}, {"cap": "<b>The reality check.</b> Theory gave worst-case optimal join algorithms (2012), which bound intermediate results for cyclic queries. Then the Join Order Benchmark (2015) measured real optimizers on real, correlated data: estimates were wrong by orders of magnitude, almost always <b>underestimates</b>, and errors grew with the number of joins. Better estimates mattered more than better cost models or search.", "to": 2016}, {"cap": "<b>The learned era.</b> Neural cardinality estimators (MSCN, 2019) and learned optimizers (Neo 2019, Balsa 2022) learned from executed queries. They win on average and lose badly on some queries, and they need retraining when data changes. Bao (2021) took a safer path: keep the classic optimizer and learn which <b>hints</b> to give it. Meanwhile Umbra brought worst-case optimal joins into a relational engine, and LLMs are being tried for query rewriting.", "to": 2027}, {"cap": "<b>Still open.</b> The problem is old, and yet every new kind of operator (LLM calls, GPU kernels, remote storage) reopens it, because it needs a cost model and estimates. The goal is also shifting from <i>optimal</i> plans to <b>robust</b> ones: never catastrophic, even when estimates are wrong. Slide II.1b lets you see why errors explode.", "to": "open"}], "open": ["Joins of many tables: estimates still off by orders of magnitude", "Learned optimizers: regressions, retraining, trust", "Robustness: avoid disasters rather than chase the best plan", "Cost models for new operators: LLM calls, GPUs, dollars"], "f": "\\text{q-error}(\\hat c, c) = \\max\\!\\left(\\frac{\\hat c}{c},\\ \\frac{c}{\\hat c}\\right) \\ge 1 \\qquad \\text{plan cost} = \\sum_{\\text{operators}} \\text{cost}(\\text{op} \\mid \\hat c_{\\text{inputs}})"}, "ex": {"q": "How do we keep using all of the hardware, when its shape keeps changing?", "why": "Clock speeds stopped rising around 2005. Speed now comes from parallelism and from moving less data, so engines must be redesigned for each new hardware shape.", "range": [1990, 2027], "tick": 5, "items": [[1994, "Volcano iterator model", "ok"], [2005, "MonetDB/X100: vectorized", "ok"], [2011, "HyPer: compiled queries", "ok"], [2013, "GPU databases (MapD)", "warn"], [2014, "morsel-driven parallelism", "ok"], [2016, "RDMA-based designs", "net"], [2016.5, "Apache Arrow", "ok"], [2019, "Optane PMem (ended 2022)", "bad"], [2022, "Velox: reusable engine", "ok"], [2023, "CXL memory pooling", "net"], [2024, "DataFusion", "ok"], [2025, "GPU SQL engines, again", "net"]], "steps": [{"cap": "<b>The stake.</b> A query engine turns a plan into instructions. How it does that decides whether a modern server runs at 5% or 80% of its capacity. Every hardware shift (bigger memory, many cores, SIMD, GPUs, fast networks) has forced engines to be rethought.", "to": null}, {"cap": "<b>One tuple at a time.</b> The Volcano iterator model (1994) made operators composable: each calls next() on its child. It is elegant, and on modern CPUs it spends most of its time in function calls and branch mispredictions rather than useful work.", "to": 2004}, {"cap": "<b>Two answers to the same problem.</b> MonetDB/X100 (2005) processed <b>vectors</b> of ~1000 values per call, so overhead is paid once per vector and loops use SIMD. HyPer (2011) <b>compiled</b> each query into tight machine code. Morsel-driven scheduling (2014) spread work over all cores. GPU databases appeared (MapD, 2013), and RDMA networks made remote memory nearly as fast as local. Arrow (2016) gave everyone the same in-memory columnar layout.", "to": 2017}, {"cap": "<b>Composable engines and fragile hardware.</b> Velox (Meta, 2022) and DataFusion (Apache, 2024 paper) are reusable execution engines that many products share. Intel’s Optane persistent memory, studied by many papers, was discontinued in 2022. CXL now promises memory pooled across machines, and GPU SQL engines are being tried again as GPU memory grows.", "to": 2027}, {"cap": "<b>Still open.</b> The recurring questions: does the new device win once data movement is counted, how to schedule one query over CPUs, GPUs and remote memory, and how much to specialize for hardware that may not last.", "to": "open"}], "open": ["GPUs for SQL: when does compute win over data transfer?", "Composable engines: the right interfaces (Arrow, Substrait)", "One optimizer across CPUs, GPUs and remote memory", "Designing for hardware that may not last"], "f": "t \\approx \\max\\!\\left(\\frac{\\text{bytes moved}}{\\text{bandwidth}},\\ \\frac{\\text{operations}}{\\text{throughput}}\\right) \\qquad \\text{(roofline: whichever resource saturates first)}"}, "tx": {"q": "Can one system be correct, distributed, and fast for both transactions and analytics?", "why": "Payments, bookings and stock levels must never be wrong. Doing that across machines and continents without being slow is still hard.", "range": [1975, 2027], "tick": 10, "items": [[1978, "two-phase commit", "ok"], [1992, "ARIES recovery", "ok"], [2007, "Dynamo: eventual consistency", "warn"], [2008, "OLTP through the looking glass", "find"], [2011, "CRDTs", "warn"], [2011.5, "HyPer: OLTP + OLAP in one", "net"], [2012, "Spanner: global transactions", "ok"], [2012.5, "Calvin: deterministic DBs", "net"], [2015, "CockroachDB", "ok"], [2020, "TiDB: HTAP with replicas", "ok"]], "steps": [{"cap": "<b>The stake.</b> Atlas 11 showed transactions on one machine. At scale, the data is split and replicated across machines and regions, and every guarantee costs network round trips. The field keeps oscillating between strong guarantees (slow) and weak ones (bugs moved into applications).", "to": null}, {"cap": "<b>The classic toolkit.</b> Two-phase commit (1978) makes distributed transactions atomic; ARIES (1992) makes recovery correct. Both are still everywhere.", "to": 1995}, {"cap": "<b>The scale-out crisis.</b> Web companies dropped transactions to scale: Amazon’s Dynamo (2007) chose <b>eventual consistency</b>, and the NoSQL wave followed. A 2008 study showed that a classic OLTP engine spends most of its time on buffer management, locking, latching and logging, not useful work. CRDTs (2011) made some data types merge automatically without coordination.", "to": 2011}, {"cap": "<b>NewSQL and HTAP.</b> Google’s Spanner (2012) offered global serializable transactions using synchronized clocks; CockroachDB followed in open source. Calvin (2012) ordered transactions before running them, to avoid two-phase commit. HyPer ran transactions and analytics on one copy of the data; TiDB (2020) keeps a columnar replica next to the row store (<b>HTAP</b>).", "to": 2027}, {"cap": "<b>Still open.</b> Most companies still copy operational data into a warehouse. Whether one engine should serve both, and how to stay serializable without a coordination bottleneck, are still argued.", "to": "open"}], "open": ["Is HTAP worth it, or is fresh replication enough?", "Serializability at scale without coordination bottlenecks", "Geo-distribution: latency against consistency", "Transactions over open table formats with many writers"], "f": "t_{\\text{commit}} \\gtrsim k \\cdot \\text{RTT} \\quad (\\text{2PC: } k = 2) \\qquad \\text{RTT}_{\\text{same rack}} \\approx 0.01\\text{–}0.1\\,\\text{ms}, \\ \\ \\text{RTT}_{\\text{across an ocean}} \\approx 100\\,\\text{ms}"}, "gr": {"q": "Do graphs need their own database, or just better joins inside relational engines?", "why": "Fraud rings, supply chains, social networks and knowledge graphs are about connections, and connection queries are many-to-many joins with cycles.", "range": [2003, 2027], "tick": 5, "items": [[2008, "RDF stores and SPARQL", "warn"], [2010, "Neo4j, native graph storage", "ok"], [2011, "Cypher", "ok"], [2012, "worst-case optimal joins", "net"], [2014, "Leapfrog Triejoin", "net"], [2016, "EmptyHeaded", "net"], [2019, "binary + WCO join plans", "net"], [2021, "A+ indexes", "net"], [2023, "Kùzu: embedded graph DBMS", "warn"], [2023.4, "SQL/PGQ in SQL:2023", "ok"], [2024, "GQL: ISO graph standard", "ok"], [2024.4, "GraphRAG", "net"], [2025.5, "Kùzu archived; forks", "find"]], "steps": [{"cap": "<b>The stake.</b> Questions such as “who is within 3 hops of a known fraudster” or “which products depend on this failing supplier” are path and pattern queries. In SQL they become chains of self-joins, often cyclic, where classic binary join plans create huge intermediate results (atlas 07).", "to": null}, {"cap": "<b>The first wave.</b> RDF stores and SPARQL (W3C, 2008) served the semantic web. Neo4j popularized native graph storage with pointer-chasing adjacency and the Cypher language. Graph databases found niches (fraud, recommendations, network management) but did not displace relational systems.", "to": 2011.5}, {"cap": "<b>The join theory wave.</b> Worst-case optimal joins (2012), Leapfrog Triejoin (2014) and EmptyHeaded (2016) showed how to evaluate cyclic patterns without the intermediate blow-up. Research then asked when to mix them with ordinary binary joins (<i>Optimizing Subgraph Queries by Combining Binary and Worst-Case Optimal Joins</i>, 2019) and how to design adjacency indexes (<i>A+ Indexes</i>).", "to": 2022}, {"cap": "<b>Standards and market.</b> SQL:2023 added property-graph queries (SQL/PGQ) and ISO published GQL in 2024: graph querying is now standard, and relational engines can adopt it. GraphRAG uses graphs to feed LLMs. Kùzu, a research-born embedded graph DBMS, was archived in October 2025 after its company was reportedly acquired by Apple; forks continue.", "to": 2027}, {"cap": "<b>Still open.</b> The 2024 retrospective by Stonebraker and Pavlo predicts that relational systems will absorb graph features, as they absorbed earlier challengers (slide I.4). Whether specialized engines keep a durable advantage is an open, and argued, question.", "to": "open"}], "open": ["Cyclic patterns and many-to-many joins in practice", "Keeping results factorized instead of flattened", "Graph + vector + text queries (GraphRAG)", "Will SQL/PGQ make native graph engines unnecessary?"], "f": "|\\text{triangles}| \\le |E|^{3/2} \\ \\ \\text{(AGM bound)} \\qquad \\text{but a binary plan } (E \\bowtie E) \\bowtie E \\text{ can build } \\Theta(|E|^{2}) \\text{ intermediate rows}"}, "sf": {"q": "Who owns the data: one engine’s private format, or open files that every engine reads?", "why": "Whoever controls the format and the catalog decides which engines can touch the data, and how cheaply.", "range": [1980, 2027], "tick": 10, "items": [[1985, "row-oriented pages", "ok"], [2005, "C-Store: column store", "ok"], [2010, "Dremel nested columns", "ok"], [2013, "Parquet and ORC", "ok"], [2016, "Apache Arrow", "ok"], [2017, "Hudi (Uber)", "warn"], [2018, "Iceberg (Netflix)", "ok"], [2019, "Delta Lake", "ok"], [2020, "FSST string compression", "warn"], [2023, "BtrBlocks", "net"], [2024, "Tabular acquired; catalogs opened", "find"], [2024.5, "Lance, Nimble, Vortex", "net"], [2025.4, "DuckLake: catalog in SQL", "net"]], "steps": [{"cap": "<b>The stake.</b> For decades data lived inside one database, in its private format. Today most analytical data sits in open files on object storage and is read by many engines. That decides storage costs, lock-in, and which vendor wins a customer.", "to": null}, {"cap": "<b>Columns win analytics.</b> Row pages suit transactions; C-Store (2005) and its successors showed that storing columns separately, compressed, makes scans an order of magnitude cheaper. Dremel (2010) did it for nested data.", "to": 2011}, {"cap": "<b>Open file formats.</b> Parquet and ORC (2013) made columnar files a shared standard; Apache Arrow (2016) did the same in memory, so tools exchange data without conversion. Lightweight compression with fast decoding (FSST 2020, BtrBlocks 2023) keeps improving scan speed.", "to": 2016.9}, {"cap": "<b>Tables over files, and the catalog war.</b> Hudi, Iceberg and Delta Lake added transaction logs over Parquet (atlas 10, slide 7). In 2024 Databricks bought Tabular (the company of Iceberg’s creators), and catalogs were open-sourced (Unity Catalog, Polaris): control moved from the file to the <b>catalog</b>. New formats (Lance, Nimble, Vortex) target random access and ML data; DuckLake (2025) keeps the metadata in a SQL database.", "to": 2027}, {"cap": "<b>Still open.</b> Parquet was designed for full scans of tables with tens of columns. Machine learning wants random access, wide tables with thousands of features, and multimodal columns, so its successor is being designed now.", "to": "open"}], "open": ["Will Parquet be replaced (random access, wide tables, ML)?", "Catalogs: the new point of lock-in", "Small files, compaction, metadata at scale", "Formats for multimodal data: images, embeddings, text"], "f": "t_{\\text{scan}} \\approx \\frac{\\text{bytes stored}}{\\text{bandwidth}} + \\frac{\\text{values}}{\\text{decode speed}} \\qquad \\text{(compress more, but keep decoding fast)}"}, "cl": {"q": "What should a database look like when hardware is rented by the second?", "why": "Most new databases are bought as a cloud service. Customers feel the bill as much as the latency.", "range": [2004, 2027], "tick": 4, "items": [[2006, "S3 and EC2", "ok"], [2011, "BigQuery", "ok"], [2013, "Redshift", "ok"], [2016, "Snowflake paper", "ok"], [2017, "Aurora: the log is the database", "ok"], [2019, "Socrates (Azure SQL Hyperscale)", "ok"], [2020, "serverless SQL on Lambda", "net"], [2022, "Redshift re-invented", "find"], [2023, "disaggregated-memory DBs", "net"], [2024, "Redset: real workloads ≠ TPC", "find"], [2025.3, "serverless Postgres (Neon) acquired", "find"]], "steps": [{"cap": "<b>The stake.</b> In the cloud, storage is a durable shared service, compute is rented by the second, and every design choice appears on a bill. The objective of optimization changes: not only “how fast”, but “how fast for how many dollars”.", "to": null}, {"cap": "<b>The cloud arrives.</b> S3 and EC2 (2006) made storage and machines rentable. BigQuery (2011, from Dremel) and Redshift (2013) brought data warehouses to the cloud, first as classic designs on rented machines.", "to": 2014}, {"cap": "<b>Cloud-native designs.</b> Snowflake (paper 2016) separated storage from elastic compute (atlas 10). Aurora (2017) sends only the log to a smart storage layer, which rebuilds pages itself: “the log is the database”. Socrates (2019) split the log, pages and compute into separate services.", "to": 2019.5}, {"cap": "<b>Serverless and reality checks.</b> Research ran SQL on serverless functions (Starling, Lambada, 2020) and on memory pooled across machines. Amazon reported how Redshift was rebuilt (2022) and published Redset (2024), statistics from its fleet showing that real workloads differ from TPC benchmarks: many small, repetitive queries. Databricks bought the serverless-Postgres company Neon in 2025.", "to": 2027}, {"cap": "<b>Still open.</b> If cost is the objective, optimizers, schedulers and caches all need to reason in dollars, and to know what real workloads look like.", "to": "open"}], "open": ["Cost as the objective: optimizing dollars, not seconds", "Elasticity at finer granularity (per query, per operator)", "Caching and multi-tenancy without interference", "Pooling memory across machines"], "f": "\\$ \\approx \\sum_{\\text{machines}} \\text{seconds} \\times \\text{price} \\;+\\; \\text{TB scanned} \\times \\text{price}_{\\text{scan}} \\;+\\; \\text{TB stored} \\times \\text{months}"}, "sn": {"q": "Do most workloads need a cluster at all?", "why": "One server can now have hundreds of cores and terabytes of RAM. Most datasets that companies actually query fit on it.", "range": [2002, 2027], "tick": 5, "items": [[2004, "MapReduce", "warn"], [2006, "Hadoop", "bad"], [2010, "Spark", "ok"], [2015, "“Scalability! But at what COST?”", "find"], [2019, "DuckDB", "ok"], [2020, "Polars dataframes", "ok"], [2021, "DuckDB-Wasm in the browser", "warn"], [2022, "MotherDuck: local + cloud", "warn"], [2023, "“Big Data is Dead” essay", "find"], [2024, "DuckDB 1.0", "ok"]], "steps": [{"cap": "<b>The stake.</b> For a decade the default answer to more data was a cluster. Clusters are expensive, slow to start and hard to debug, and many workloads never needed one. Choosing the right scale is now a design question again.", "to": null}, {"cap": "<b>The cluster decade.</b> MapReduce (2004) and Hadoop (2006) made clusters of cheap machines the standard for big data; Spark (2010) made them faster. Then a 2015 paper asked “at what COST?”: several published distributed graph systems were slower on a cluster than a single well-written thread on a laptop.", "to": 2016}, {"cap": "<b>The return of one machine.</b> DuckDB (2019) is an in-process analytical database, “SQLite for analytics”, that reads Parquet directly; Polars did the same for dataframes. DuckDB runs in the browser through WebAssembly; MotherDuck splits queries between the laptop and the cloud. The 2023 essay “Big Data is Dead” argued that most companies’ data and queries are small.", "to": 2027}, {"cap": "<b>Still open.</b> The line between one machine and a cluster moved, but where is it now, and how should a query move across it?", "to": "open"}], "open": ["Where is the line between one machine and a cluster now?", "Hybrid execution: laptop plus cloud in one query", "Embedded engines inside applications and agents", "Graceful behaviour when data exceeds memory"], "f": "\\text{COST} = \\min\\{\\, n : T_{\\text{system}}(n \\text{ cores}) < T_{\\text{single thread}} \\,\\} \\qquad (\\text{a system can have COST} = \\infty)"}, "ml": {"q": "Can components learned from data beat hand-designed ones, reliably?", "why": "Databases ship with heuristics and knobs tuned for an average user. Learned components could fit each dataset and workload instead.", "range": [1998, 2027], "tick": 5, "items": [[2001, "LEO feedback loop", "warn"], [2017, "OtterTune: knob tuning", "warn"], [2018, "learned index structures", "net"], [2019, "SageDB vision", "net"], [2019.5, "learned cardinalities", "net"], [2020, "ALEX, PGM, RadixSpline", "net"], [2020.5, "SOSD benchmark", "find"], [2021, "Bao; steering in production", "warn"], [2022, "ML in Redshift workload mgmt", "warn"], [2024, "OtterTune company closes", "find"], [2024.5, "LLM-based tuning", "net"]], "steps": [{"cap": "<b>The stake.</b> A database has hundreds of knobs and dozens of heuristics (estimators, cost formulas, index layouts) tuned by experts for typical cases. Machine learning promised <b>instance-optimized</b> systems that specialize themselves to each dataset and workload.", "to": null}, {"cap": "<b>Early feedback loops.</b> IBM’s LEO (2001) corrected estimates from observed results. OtterTune (2017) tuned configuration knobs with Bayesian optimization over past runs.", "to": 2017.5}, {"cap": "<b>The learned boom.</b> <i>The Case for Learned Index Structures</i> (2018) replaced a B-tree with a model of the key distribution; SageDB (2019) imagined a whole database built from learned parts. Many learned indexes (ALEX, PGM, RadixSpline) and learned estimators followed; the SOSD benchmark (2020) compared them fairly. Bao (2021) learned hints for an existing optimizer, and Microsoft reported a similar steering approach in production.", "to": 2021.5}, {"cap": "<b>Reality.</b> ML is used where mistakes are cheap and feedback is plentiful: Redshift uses learned predictions for workload management. Learned indexes and optimizers remain rare in products. The OtterTune company shut down in 2024. LLMs are now tried as tuning assistants, using general knowledge of manuals and forums.", "to": 2027}, {"cap": "<b>Still open.</b> The sticking points are not accuracy on average, but drift, training cost and guarantees: engineers accept a component that is never much worse, not one that is better on average.", "to": "open"}], "open": ["Generalizing to new data, queries and hardware", "Training cost against benefit; when to retrain", "Guarantees: no regressions, explanations", "Will general LLM knowledge replace task-specific models?"], "f": "\\text{learned index: } \\ \\text{pos}(k) \\in \\big[\\, N \\hat F(k) - \\varepsilon,\\ N \\hat F(k) + \\varepsilon \\,\\big], \\quad \\hat F \\approx \\text{CDF of the keys}"}, "vs": {"q": "How do we search by meaning at scale, inside the rest of the query?", "why": "Retrieval for LLMs, recommendation and search all ask which items are closest in meaning. Exact answers are too slow at billions of vectors.", "range": [1996, 2027], "tick": 5, "items": [[1998, "locality-sensitive hashing", "warn"], [2011, "product quantization", "ok"], [2016, "HNSW graphs", "ok"], [2017, "FAISS library", "ok"], [2019, "DiskANN on SSD", "ok"], [2021, "Milvus, Pinecone, Weaviate", "warn"], [2021.5, "pgvector", "ok"], [2023, "Filtered-DiskANN", "net"], [2023.5, "vectors in every DB", "ok"], [2024, "ACORN filtered search", "net"], [2024.5, "RaBitQ quantization", "net"]], "steps": [{"cap": "<b>The stake.</b> Embeddings turn text, images and users into vectors; “similar” means “close”. Exact nearest-neighbour search is a full scan; approximate indexes answer in milliseconds by accepting that a few true neighbours are missed (recall below 100%). Retrieval-augmented generation made this a core database workload.", "to": null}, {"cap": "<b>Theory and quantization.</b> Locality-sensitive hashing (1998) gave guarantees for approximate search; product quantization (2011) compressed vectors so they fit in memory.", "to": 2014}, {"cap": "<b>Graph indexes and vector databases.</b> HNSW (2016) and DiskANN (2019) navigate proximity graphs (atlas 08); FAISS (2017) packaged them for GPUs. Dedicated vector databases appeared (Milvus, Pinecone, Weaviate), and pgvector (2021) brought vectors into PostgreSQL.", "to": 2022}, {"cap": "<b>Absorption and hybrid queries.</b> By 2023–24 every major database added vector search. Research moved to <b>filtered</b> search (“similar products, in stock, under $50”), where filters break the graph’s connectivity (Filtered-DiskANN 2023, ACORN 2024), and to better quantization (RaBitQ 2024).", "to": 2027}, {"cap": "<b>Still open.</b> The hard problems now are hybrid: filters, joins and updates around similarity, and choosing a plan for them with a cost model.", "to": "open"}], "open": ["Filters plus similarity: predicates break graph connectivity", "Updates and deletes in graph indexes", "Cost-based choice: pre-filter, post-filter, or in-index", "Is a vector database a product or a feature?"], "f": "\\text{recall@}k = \\frac{|\\,\\text{returned}_k \\cap \\text{true}_k\\,|}{k} \\qquad \\text{latency} \\downarrow \\ \\Longleftrightarrow \\ \\text{recall} \\downarrow"}, "ts": {"q": "Can anyone ask a database a question in their own words, and trust the answer?", "why": "Most people who need data cannot write SQL. Natural language could open every database to them, if the answers are right.", "range": [1968, 2027], "tick": 10, "items": [[1972, "LUNAR and early NL interfaces", "bad"], [2014, "NaLIR", "net"], [2017, "WikiSQL", "find"], [2018, "Spider: cross-domain", "find"], [2023, "BIRD: large, dirty DBs", "find"], [2023.5, "LLM prompting (DIN-SQL, DAIL-SQL)", "net"], [2024, "agentic pipelines (CHESS …)", "net"], [2024.5, "Cortex Analyst, Genie", "warn"], [2025, "Spider 2.0: 21% vs 91%", "find"], [2025.4, "GenEdit", "net"], [2025.8, "SQLMorph", "net"]], "steps": [{"cap": "<b>The stake.</b> Natural-language access to data has been a goal since the 1970s. Large language models made it work on benchmarks; enterprises now ask whether it works on <b>their</b> schemas, with <b>their</b> vocabulary, with answers they can trust (atlas 08).", "to": null}, {"cap": "<b>The old dream.</b> LUNAR (early 1970s) answered geologists’ questions about moon rocks with hand-written grammars; such systems worked only in narrow domains. NaLIR (2014) mapped parse trees to SQL with user feedback.", "to": 2015}, {"cap": "<b>Benchmarks.</b> WikiSQL (2017) had single tables; Spider (2018) tested unseen databases with joins and nesting; BIRD (2023) added large, dirty databases and external knowledge. Prompted LLMs with schema linking and examples (DIN-SQL, DAIL-SQL, 2023) quickly topped these leaderboards.", "to": 2023.9}, {"cap": "<b>The enterprise wall.</b> Agentic pipelines explore the database before answering; products combine LLMs with curated semantic layers (Snowflake Cortex Analyst, Databricks Genie). Spider 2.0 (ICLR 2025) used real enterprise workflows: an o1-preview agent solved 21.3% of tasks, against 91.2% on Spider 1.0 and 73.0% on BIRD. Recent work targets enterprise knowledge (<i>GenEdit</i>) and evaluation itself (<i>SQLMorph</i>).", "to": 2027}, {"cap": "<b>Still open.</b> The remaining problems are less about SQL syntax than about knowledge, ambiguity, evaluation and trust.", "to": "open"}], "open": ["Ambiguity: when should the system ask back?", "Enterprise reality: huge schemas, jargon, tribal knowledge", "Evaluation: matching results is not correctness", "Trust: explaining queries, abstaining when unsure"], "f": "\\text{EX} = \\frac{1}{|Q|}\\sum_{q \\in Q} \\mathbb{1}\\big[\\,\\text{result}(\\hat y_q) = \\text{result}(y_q)\\,\\big] \\qquad \\text{(equal results on one database} \\not\\Rightarrow \\text{equal queries)}"}, "se": {"q": "Can the database run the language model as an operator, and optimize it like a join?", "why": "Much enterprise data is text, PDFs and images. Language models can read it, but calling them row by row is slow, costly and sometimes wrong.", "range": [2022.5, 2026.9], "tick": 1, "items": [[2023, "LLM functions in SQL", "warn"], [2024, "LOTUS semantic operators", "net"], [2024.3, "DocETL", "net"], [2024.6, "Databricks ai_query", "warn"], [2025, "Palimpzest (CIDR 2025)", "net"], [2025.2, "Beyond Quacking (Flock)", "net"], [2025.4, "Abacus optimizer", "net"], [2025.5, "Snowflake Cortex AISQL", "warn"], [2025.8, "SemBench", "find"], [2026, "FFX (SIGMOD 2026)", "net"], [2026.2, "Sema", "net"]], "steps": [{"cap": "<b>The stake.</b> Questions over reviews, contracts, tickets or images need understanding, not exact matches. If the model is an operator inside the engine, the optimizer can decide how many calls to make, with which model, in which order, and with what guarantee (atlas 09).", "to": null}, {"cap": "<b>Functions first.</b> Warehouses added LLM calls as SQL functions (BigQuery, then others). Useful, but the optimizer treats them as opaque and expensive black boxes.", "to": 2023.9}, {"cap": "<b>Semantic operators.</b> LOTUS (2024) defined filter, map, join, aggregate and top-k by natural-language predicate, with cascades and accuracy guarantees. DocETL (2024) rewrote document pipelines with LLM agents. Databricks shipped ai_query.", "to": 2024.9}, {"cap": "<b>Optimizers and engines.</b> Palimpzest and its Abacus optimizer search plans for cost and quality; <i>Beyond Quacking</i> (Flock) integrates models, prompts and RAG into DuckDB; Snowflake shipped Cortex AISQL. SemBench (2025) benchmarks these systems. FFX (SIGMOD 2026) and Sema push further into engine-level optimization.", "to": 2027}, {"cap": "<b>Still open.</b> The classic optimizer assumed operators are correct and costs are estimable. Model operators are neither: their quality is uncertain and their cost depends on the model, the prompt and the data.", "to": "open"}], "open": ["Optimizing when each operator’s cost and quality are unknown", "Accuracy guarantees for whole pipelines", "Reusing and caching model calls across queries", "Multimodal tables: images, PDFs, audio as columns"], "f": "\\min_{\\text{plan } P} \\ \\text{cost}(P) \\quad \\text{s.t.} \\quad \\Pr\\big[\\text{quality}(P) \\ge \\alpha\\big] \\ge 1 - \\delta"}, "ag": {"q": "What changes when the main user of a database is a program that guesses?", "why": "An LLM agent can send thousands of exploratory queries per task: fast, redundant, speculative, and often wrong.", "range": [2022.3, 2026.9], "tick": 1, "items": [[2022.8, "ReAct: reasoning + tools", "ok"], [2023.5, "function calling in LLM APIs", "ok"], [2024.3, "DB branching for agents", "warn"], [2024.9, "MCP: tool protocol", "ok"], [2025.2, "agentic text-to-SQL tasks", "find"], [2025.5, "data agents in products", "warn"], [2026.05, "Supporting Our AI Overlords", "net"]], "steps": [{"cap": "<b>The stake.</b> Databases were designed for humans and applications that know what they want. Agents explore: they send many partial, overlapping and speculative queries, and they act on the results.", "to": null}, {"cap": "<b>Tools.</b> ReAct (2022) interleaved reasoning and tool calls; LLM APIs added structured function calling (2023). A database became one tool among others.", "to": 2023.9}, {"cap": "<b>Agents meet databases.</b> Copy-on-write branching lets an agent try changes on a throwaway copy. The Model Context Protocol (MCP, late 2024) standardized how agents reach tools and databases. Benchmarks such as Spider 2.0 framed text-to-SQL as agent workflows, and vendors shipped data agents.", "to": 2025.9}, {"cap": "<b>Agent-first systems.</b> <i>Supporting Our AI Overlords</i> (CIDR 2026) argues for redesigning data systems around agents, describing <b>agentic speculation</b> by four traits: scale, heterogeneity, redundancy and steerability (atlas 09).", "to": 2027}, {"cap": "<b>Still open.</b> Almost everything about the interface: what an agent should send, what the system should send back, and how to keep it safe.", "to": "open"}], "open": ["Interfaces: SQL, natural language, or new probe languages?", "Serving many overlapping speculative queries", "Safety: permissions, side effects, rollback", "Steerability: letting the system guide the agent"], "f": ""}, "dq": {"q": "How do we turn messy, scattered data into something you can query and trust?", "why": "Practitioners report spending much of their time finding, cleaning and joining data rather than analysing it.", "range": [1965, 2027], "tick": 10, "items": [[1969, "Fellegi–Sunter record linkage", "ok"], [1995, "ETL tools", "ok"], [2011, "Wrangler (interactive)", "warn"], [2013, "Data Tamer", "warn"], [2016, "Magellan entity matching", "net"], [2017, "HoloClean", "net"], [2020, "Ditto: LM-based matching", "net"], [2022, "Can Foundation Models Wrangle…?", "net"], [2024, "LLM schema matching in tools", "warn"]], "steps": [{"cap": "<b>The stake.</b> Real data is duplicated, inconsistent and spread across sources. Every dashboard and model is only as good as the integration behind it, and LLM pipelines make bad data look fluent.", "to": null}, {"cap": "<b>Foundations.</b> Fellegi and Sunter (1969) gave the statistical theory of record linkage, still the basis of entity resolution. ETL tools (1990s) industrialized extract–transform–load for warehouses.", "to": 2000}, {"cap": "<b>Machine learning enters.</b> Wrangler (2011) let users clean data by example; Data Tamer (2013) curated data at scale with ML plus experts. Magellan (2016) built an entity-matching toolkit; HoloClean (2017) repaired errors with probabilistic inference; Ditto (2020) used pre-trained language models for matching.", "to": 2020.9}, {"cap": "<b>Foundation models.</b> <i>Can Foundation Models Wrangle Your Data?</i> (2022) showed that large LLMs perform well on matching, imputation and error detection without task-specific training; tools now use LLMs to propose schema mappings and transformations.", "to": 2027}, {"cap": "<b>Still open.</b> The cost of running LLMs over millions of rows, and knowing when the data is wrong without ground truth.", "to": "open"}], "open": ["Cost of LLM-based cleaning at scale", "Detecting wrong data without ground truth", "Meaning of columns: semantic types", "Keeping humans in the loop efficiently"], "f": "\\text{pairs to compare: } \\binom{n}{2} \\ \\xrightarrow{\\ \\text{blocking}\\ } \\ \\sum_{b} \\binom{n_b}{2}"}, "pv": {"q": "How do we use personal data without exposing the people in it?", "why": "Databases hold medical, financial and location data about real people. Re-identification and leaks are legal and financial risks, not only ethical ones.", "range": [1998, 2027], "tick": 5, "items": [[2002, "k-anonymity", "warn"], [2006, "differential privacy", "ok"], [2008, "Netflix data re-identified", "find"], [2011, "CryptDB: encrypted queries", "net"], [2014, "RAPPOR (Google)", "ok"], [2016, "Apple local DP", "ok"], [2018, "GDPR in force", "ok"], [2020, "US Census uses DP", "ok"], [2021, "machine unlearning (SISA)", "net"], [2024, "EU AI Act", "ok"]], "steps": [{"cap": "<b>The stake.</b> Removing names is not enough: joining with other data re-identifies people. Laws now require deletion, purpose limits and explanations, which databases were not designed for.", "to": null}, {"cap": "<b>Anonymity, then a definition.</b> k-anonymity (2002) generalized records until each matched k people; attacks showed it was not enough. Differential privacy (2006) gave a mathematical guarantee: the output barely depends on any one person.", "to": 2007}, {"cap": "<b>Attacks and deployments.</b> Researchers re-identified users in the “anonymized” Netflix Prize data (2008). CryptDB (2011) ran SQL over encrypted data. Google (RAPPOR, 2014) and Apple (2016) used local differential privacy for telemetry.", "to": 2017}, {"cap": "<b>Law and scale.</b> GDPR (2018) created the right to erasure. The US Census Bureau used differential privacy for the 2020 census, the largest deployment. Machine unlearning (2021) studies removing a person’s influence from a trained model. The EU AI Act was adopted in 2024.", "to": 2027}, {"cap": "<b>Still open.</b> Making these guarantees practical inside ordinary query processing, and extending deletion through everything derived from the data.", "to": "open"}], "open": ["Privacy budgets in interactive SQL", "Deletion through caches, derived tables and models", "Lineage at scale for compliance", "LLMs memorizing and leaking private data"], "f": "\\Pr[M(D) \\in S] \\le e^{\\varepsilon} \\Pr[M(D^{\\prime}) \\in S] \\quad \\text{for all } S \\text{ and all } D, D^{\\prime} \\text{ differing in one person}"}, "bm": {"q": "How do we know that a system, or an idea, is actually better?", "why": "A research claim is only as strong as its evaluation. Unrealistic benchmarks steer a whole field toward the wrong problems.", "range": [1980, 2027], "tick": 10, "items": [[1983, "Wisconsin benchmark", "ok"], [1986, "“DeWitt clauses” in licences", "bad"], [1999, "TPC-H", "ok"], [2012, "TPC-DS", "ok"], [2015, "JOB: real, correlated data", "ok"], [2018, "Fair Benchmarking Considered Difficult", "find"], [2018.5, "Spider", "find"], [2020, "SOSD", "find"], [2023, "BIRD", "find"], [2024, "Redset fleet analysis", "find"], [2025, "SemBench", "find"]], "steps": [{"cap": "<b>The stake.</b> Benchmarks decide what gets optimized: TPC-H shaped twenty years of analytical engines; Spider and BIRD shaped text-to-SQL. When a benchmark differs from reality, the field gets very good at the wrong thing.", "to": null}, {"cap": "<b>Benchmark wars.</b> The Wisconsin benchmark (1983) compared commercial systems, and some vendors answered by forbidding published comparisons in their licences, still called “DeWitt clauses”. TPC-H (1999) became the standard for analytics, with audited rules.", "to": 2000}, {"cap": "<b>Realism.</b> TPC-DS (2012) added skew and complex queries; JOB (2015) used real, correlated IMDb data and exposed optimizer errors that synthetic uniform data hid. <i>Fair Benchmarking Considered Difficult</i> (2018) listed the common mistakes: untuned baselines, cold versus hot runs, different settings.", "to": 2018.2}, {"cap": "<b>New fields, new yardsticks.</b> Spider (2018) and BIRD (2023) for text-to-SQL; SOSD (2020) for learned indexes; SemBench (2025) for semantic operators. Redset (2024) published statistics from Amazon’s real Redshift fleet, showing how real workloads differ from TPC.", "to": 2027}, {"cap": "<b>Still open.</b> With LLM components, evaluation itself becomes a research problem: outputs vary between runs, gold labels can be wrong, and the benchmark may be in the training data.", "to": "open"}], "open": ["Benchmarks that look like real workloads", "Evaluating LLM components: noisy labels, contamination", "Reproducible cloud results (variance, cost)", "Measuring quality and cost together"], "f": "\\text{report } \\ \\frac{\\operatorname{median} T_{\\text{baseline}}}{\\operatorname{median} T_{\\text{new}}} \\ \\text{with a confidence interval over runs, both systems tuned}"}};
+/* ======================================================================
+   II · DIRECTION TIMELINES (generic)
+   ====================================================================== */
+const KC={ok:'ok',warn:'warn',net:'net',bad:'bad',find:'disk'};
+const KN=[['ok','widely adopted'],['warn','partly adopted'],['net','research'],['bad','faded or failed'],['find','finding, benchmark, event']];
+function dirDemo(id,D){ const svg=$('#'+id+'-svg'); const formula=fmla(id+'-f'); let v={};
+  const AX0=60,AX1=668,AY=228; const [Y0,Y1]=D.range;
+  const KY=[...new Set(D.items.map(i=>i[0]))].sort((a,b)=>a-b), KP=[[Y0,0],...KY.map((y,i)=>[y,(i+1)/(KY.length+1)]),[Y1,1]];
+  const rank=y=>{ for(let i=1;i<KP.length;i++) if(y<=KP[i][0]){ const [a,pa]=KP[i-1],[b,pb]=KP[i]; return b===a?pb:pa+(y-a)/(b-a)*(pb-pa); } return 1; };
+  const X=y=>AX0+(0.3*(y-Y0)/(Y1-Y0)+0.7*rank(y))*(AX1-AX0);
+  const LANES=[194,250,158,286,122,322,86];
+  const items=D.items.map(([y,t,k])=>({y,t:Math.floor(y)+' · '+t,k})).sort((a,b)=>a.y-b.y);
+  const R=LANES.map(()=>-1e9);
+  items.forEach(it=>{ it.w=Math.round(it.t.length*6.3+16); const L0=Math.max(22,Math.min(X(it.y)-it.w/2,692-it.w)); let best=-1,bL=0,bs=1e9;
+    for(let i=0;i<LANES.length;i++){ const L=Math.max(L0,R[i]+6); if(L+it.w>692) continue; const sc=(L-L0)+i*6; if(sc<bs){ bs=sc; best=i; bL=L; } }
+    if(best<0){ best=R.indexOf(Math.min(...R)); bL=Math.min(R[best]+6,692-it.w); }
+    it.L=bL; it.lane=LANES[best]; R[best]=bL+it.w; });
+  function side(){ v.side.innerHTML=''; label(v.side,722,96,'WHY IT MATTERS',{size:10.5,weight:800,fill:'var(--muted)'}); wrapT(D.why,31).forEach((t,i)=>label(v.side,722,124+i*21,t,{size:12.5,weight:700,fill:'var(--ink)'})); }
+  function build(){ svg.innerHTML=''; v={}; const g=v.g=S('g',{},svg);
+    box(g,16,10,968,54,{rx:9,fill:'var(--sunk)',stroke:'var(--line)',sw:1}); label(g,30,30,'THE QUESTION',{size:10,weight:800,fill:'var(--muted)'}); label(g,30,52,D.q,{size:14.5,weight:800,fill:'var(--ink)'});
+    line(g,AX0-30,AY,AX1+24,AY,{col:'var(--muted)',w:2});
+    let lastT=-1e9; for(let y=Math.ceil(Y0/D.tick)*D.tick; y<=Y1; y+=D.tick){ line(g,X(y),AY-5,X(y),AY+5,{col:'var(--muted)',w:1.5}); if(X(y)-lastT>=38){ label(g,X(y),AY+17,String(y),{anchor:'middle',size:10,fill:'var(--muted)'}); lastT=X(y); } }
+    label(g,22,80,'TIMELINE · the time axis is compressed where events are dense',{size:9.5,fill:'var(--muted)'});
+    let lx=22; KN.forEach(([k,t])=>{ box(g,lx,370,11,11,{rx:2,fill:`var(--${KC[k]}-soft)`,stroke:`var(--${KC[k]})`,sw:1.2}); label(g,lx+16,380,t,{size:10,fill:'var(--muted)'}); lx+=t.length*6+34; });
+    box(g,706,74,278,312,{rx:9,fill:'var(--surface)',stroke:'var(--line)',sw:1.2});
+    v.lines=S('g',{},svg); v.items=S('g',{},svg); v.side=S('g',{},svg); side(); }
+  async function add(c,lo,hi){ for(const it of items){ if(!(it.y>lo&&it.y<=hi)) continue; const col=KC[it.k]; const g=S('g',{},v.items); g.setAttribute('opacity',0);
+      const ax=X(it.y), top=it.lane, lx=Math.max(it.L+6,Math.min(ax,it.L+it.w-6));
+      const lg=S('g',{},v.lines); lg.setAttribute('opacity',0); line(lg,ax,AY,lx,top<AY?top+22:top,{col:`var(--${col})`,w:1.2}); S('circle',{cx:ax,cy:AY,r:3.6,fill:`var(--${col})`},lg); fadeIn(c,lg,220);
+      box(g,it.L,top,it.w,22,{rx:5,fill:`var(--${col}-soft)`,stroke:`var(--${col})`,sw:1.2}); label(g,it.L+8,top+15.5,it.t,{size:10.5,weight:700,fill:'var(--ink)'});
+      await fadeIn(c,g,220); await c.wait(90); } }
+  async function openList(c){ v.side.innerHTML=''; label(v.side,722,96,'STILL OPEN',{size:10.5,weight:800,fill:'var(--bad)'}); let y=122;
+    for(const t of D.open){ const g=S('g',{},v.side); g.setAttribute('opacity',0); S('circle',{cx:730,cy:y-4,r:9,fill:'var(--bad-soft)',stroke:'var(--bad)','stroke-width':1.2},g); label(g,730,y,'?',{anchor:'middle',size:11,weight:800,fill:'var(--bad)'});
+      const L=wrapT(t,30); L.forEach((s,i)=>label(g,746,y+i*17,s,{size:12,weight:700,fill:'var(--ink)'})); await fadeIn(c,g,260); y+=L.length*17+16; } }
+  let prev=-1e9; const steps=D.steps.map((s,i)=>{ if(i===0) return {cap:s.cap,run:async c=>{ build(); formula(''); }};
+    if(s.to==='open') return {cap:s.cap,run:async c=>{ await openList(c); if(D.f) formula(String.raw`${D.f}`); }};
+    const lo=prev, hi=s.to; prev=hi; return {cap:s.cap,run:async c=>{ await add(c,lo,hi); }}; });
+  return Stepper(id,steps,()=>{ build(); formula(''); }); }
+for(const id in DIRS) demos[id]=dirDemo(id,DIRS[id]);
+
+/* ======================================================================
+   DECK
+   ====================================================================== */
+const slides=$$('.slide'); let cur=-1;
+function show(i){ i=Math.max(0,Math.min(slides.length-1,i)); if(i===cur) return; if(cur>=0){ slides[cur].classList.remove('active'); const d=demos[slides[cur].dataset.demo]; if(d) d.leave(); }
+  cur=i; const s=slides[i]; s.classList.add('active'); s.scrollTop=0; $('#ttl').textContent=s.dataset.title; $('#cnt').textContent=`${i+1} / ${slides.length}`; $('#prog').style.width=((i+1)/slides.length*100)+'%';
+  history.replaceState(null,'','#'+(i+1)); const d=demos[s.dataset.demo]; if(d) setTimeout(()=>{ if(cur===i) d.enter(); },250); }
+$('#prev').onclick=()=>show(cur-1); $('#next').onclick=()=>show(cur+1);
+$('#speed').onchange=e=>{ SPEED=+e.target.value; };
+addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return; if(e.key==='ArrowRight'||e.key==='PageDown') show(cur+1); if(e.key==='ArrowLeft'||e.key==='PageUp') show(cur-1); });
+show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
